@@ -1,0 +1,90 @@
+/* ============================================================
+   實驗：像素介面 ＋「液態玻璃」底（2026-11-27）
+   ------------------------------------------------------------
+   使用者要求：介面（像素字、粗邊框、硬陰影、按鈕樣式）全部維持原本的，
+   只有「背景」從米黃紙底換成玻璃流體 → 這個檔只改底色變數與 backdrop-filter。
+
+   只有 <body class="ui-glass"> 時才生效；按右下「介面」按鈕可切回原本紙底。
+   不要了：刪掉這個檔＋index.html 標「【實驗】」的幾行。
+
+   做法：
+   - 原本的紙底全部走 --panel-bg／--panel-bg-2／--panel-bg-3 三個變數 → 改成半透明同色系
+   - backdrop-filter: blur + saturate：後面的 3D 畫面模糊透出來 → 毛玻璃
+   - Chromium 另加 SVG feDisplacementMap 折射（body.lg-refract，濾鏡 #lg-refract 在 index.html）→ 流體扭曲感
+   參考：archisvaze/liquid-glass、LogRocket〈How to create Liquid Glass effects with CSS and SVG〉
+   ============================================================ */
+
+/* ---- 底色變數：保留各場景原本的色相，只把不透明改成半透明 ---- */
+body.ui-glass,
+body.ui-glass .love-theme {
+  --panel-bg: rgba(246, 236, 212, 0.34);
+  --panel-bg-2: rgba(239, 226, 194, 0.42);
+  --panel-bg-3: rgba(230, 213, 174, 0.5);
+  --panel-inset: inset 0 1px 0 rgba(255, 255, 255, 0.75), inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+body.ui-glass.scene-shame,
+body.ui-glass .shame-theme {
+  --panel-bg: rgba(53, 36, 48, 0.45);
+  --panel-bg-2: rgba(65, 46, 58, 0.5);
+  --panel-bg-3: rgba(42, 28, 38, 0.55);
+  --panel-inset: inset 0 1px 0 rgba(255, 214, 230, 0.3), inset 0 0 0 1px rgba(255, 214, 230, 0.08);
+}
+body.ui-glass.scene-void,
+body.ui-glass .void-theme {
+  --panel-bg: rgba(35, 32, 64, 0.45);
+  --panel-bg-2: rgba(45, 41, 82, 0.5);
+  --panel-bg-3: rgba(26, 24, 52, 0.55);
+  --panel-inset: inset 0 1px 0 rgba(214, 209, 255, 0.3), inset 0 0 0 1px rgba(214, 209, 255, 0.08);
+}
+body.ui-glass.scene-sins,
+body.ui-glass .sins-theme {
+  --panel-bg: rgba(32, 42, 34, 0.45);
+  --panel-bg-2: rgba(41, 53, 43, 0.5);
+  --panel-bg-3: rgba(23, 31, 25, 0.55);
+  --panel-inset: inset 0 1px 0 rgba(224, 240, 214, 0.3), inset 0 0 0 1px rgba(224, 240, 214, 0.07);
+}
+
+/* ---- 玻璃：大面板＋按鈕都讓後面的畫面模糊透出來 ---- */
+body.ui-glass .hud-header,
+body.ui-glass .info-card,
+body.ui-glass .actions-panel,
+body.ui-glass .hud-footer,
+body.ui-glass .species-selector,
+body.ui-glass .tab-btn,
+body.ui-glass .action-btn,
+body.ui-glass .secondary-btn,
+body.ui-glass .interaction-prompt {
+  -webkit-backdrop-filter: blur(14px) saturate(170%);
+  backdrop-filter: blur(14px) saturate(170%);
+}
+
+/* Chromium：大面板再加一層液體折射（後面的畫面像隔著流動的玻璃被扭一下） */
+body.ui-glass.lg-refract .hud-header,
+body.ui-glass.lg-refract .info-card,
+body.ui-glass.lg-refract .actions-panel,
+body.ui-glass.lg-refract .hud-footer {
+  backdrop-filter: url(#lg-refract) blur(14px) saturate(170%);
+}
+
+/* 亮場景（愛）字是深褐色：底變透明後在雜亂背景上加一點淡淡的亮暈，字才讀得清楚 */
+body.ui-glass.scene-love .hud-header,
+body.ui-glass.scene-love .info-card,
+body.ui-glass.scene-love .actions-panel,
+body.ui-glass.scene-love .hud-footer {
+  text-shadow: 0 0 6px rgba(255, 250, 235, 0.85);
+}
+
+/* 不支援 backdrop-filter 的瀏覽器：底色加深一點，字才看得清楚 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  body.ui-glass { --panel-bg: rgba(246, 236, 212, 0.85); --panel-bg-2: rgba(239, 226, 194, 0.9); }
+}
+
+/* ---- 底部操作列位置修正（兩種介面都適用）----
+   原本 left:50% 的置中被進場動畫的 transform 蓋掉 → 實際從畫面中線往右長，按鈕會被切掉；改成靠右對齊 */
+.hud-footer {
+  left: auto !important;
+  right: var(--sp-5, 24px);
+  transform: none !important;
+  max-width: calc(100vw - 480px);
+  flex-wrap: wrap;
+}
