@@ -2,6 +2,15 @@
   "version": "0.2.0",
   "configurations": [
     {
+      "name": "逐行 debug：m4-population",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://127.0.0.1:3001/m4-population/",
+      "webRoot": "${workspaceFolder}",
+      "sourceMaps": true,
+      "timeout": 60000
+    },
+    {
       "name": "逐行 debug：m2-species（開獨立 Chrome）",
       "type": "chrome",
       "request": "launch",

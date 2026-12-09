@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Noto+Sans+TC:wght@400;500;700;900&family=Press+Start+2P&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="liquid-glass.css"> <!-- 【實驗】液態玻璃 UI，只在 body.ui-glass 時生效 -->
   <!-- Three.js & OrbitControls & Tween.js -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -336,12 +337,44 @@
         <span class="hint-item"><span class="kbd">拖曳</span> 環繞旋轉</span>
         <span class="hint-item"><span class="kbd">滾輪</span> 拉近拉遠</span>
         <span class="hint-item"><span class="kbd">右鍵</span> 平移視野</span>
+        <span class="hint-item"><span class="kbd">H</span> 隱藏介面</span>
         <span class="hint-item" id="hover-hint-text"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v2H9zM7 6h2v2H7zm8 0h2v2h-2zm4-2h2v2h-2zm2-2h2v2h-2zM0 10h3v2H0zm21 0h3v2h-3zM3 4h2v2H3zM1 2h2v2H1zm6 12h2v2H7zm8 0h2v2h-2zM5 8h2v6H5zm12 0h2v6h-2zm-8 8h6v2H9zm0 4h6v2H9zm0-2h2v2H9zm4 0h2v2h-2zM11 0h2v3h-2z"/></svg> 點擊指令測試行為</span>
       </div>
       <button id="btn-sound" class="secondary-btn">聲音：關</button>
       <button id="btn-reset-cam" class="secondary-btn">重置視角</button>
+      <button id="btn-ui-style" class="secondary-btn">介面：玻璃</button>
     </footer>
   </div>
+
+  <!-- 【實驗】液態玻璃 UI：折射用的 SVG 濾鏡（只有 Chromium 的 backdrop-filter 吃得到 url()） -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <filter id="lg-refract" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.006 0.009" numOctaves="2" seed="7" result="noise" />
+      <feGaussianBlur in="noise" stdDeviation="2.5" result="soft" />
+      <feDisplacementMap in="SourceGraphic" in2="soft" scale="38" xChannelSelector="R" yChannelSelector="G" />
+    </filter>
+  </svg>
+  <script>
+    // 【實驗】介面風格切換：玻璃 ⇄ 像素（記在瀏覽器裡，下次打開維持上次的選擇）
+    (function () {
+      var KEY = 'rain-ui-style';
+      var style = 'glass';
+      try { style = localStorage.getItem(KEY) || 'glass'; } catch (e) {}
+      var btn = document.getElementById('btn-ui-style');
+      function apply(s) {
+        document.body.classList.toggle('ui-glass', s === 'glass');
+        // 折射只在 Chromium 開（其他瀏覽器 url() 濾鏡會讓整個模糊失效）
+        document.body.classList.toggle('lg-refract', s === 'glass' && !!window.chrome);
+        btn.innerText = s === 'glass' ? '介面：玻璃' : '介面：像素';
+      }
+      apply(style);
+      btn.addEventListener('click', function () {
+        style = style === 'glass' ? 'pixel' : 'glass';
+        try { localStorage.setItem(KEY, style); } catch (e) {}
+        apply(style);
+      });
+    })();
+  </script>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
   <script src="love-voice.js"></script>

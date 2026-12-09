@@ -10,7 +10,8 @@
     "fix-list": "node tools/fix-tracker.js --list",
     "fix-pending": "node tools/fix-tracker.js --pending",
     "fix-verify": "node tools/fix-tracker.js --verify-changed",
-    "step-debug": "node tools/step-debug.js"
+    "step-debug": "node tools/step-debug.js",
+    "skill-audit": "node tools/skill-audit.js"
   },
   "repository": {
     "type": "git",

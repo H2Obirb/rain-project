@@ -901,3 +901,6 @@ html, body {
 #ui-overlay { transition: opacity 0.25s ease; }
 body.ui-hidden #ui-overlay { opacity: 0; pointer-events: none; }
 body.ui-hidden #ui-overlay > * { pointer-events: none; }
+
+/* 羞恥場景多隻後狀態字常駐，警示字要亮一點才看得清楚 */
+body.scene-shame #current-state-text.ashamed { color: #ff9dbb !important; animation: none; }

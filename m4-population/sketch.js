@@ -22,8 +22,8 @@ let currentSpecies = 'love'; // 'love' | 'shame' | 'void'
 // 共同互動變數
 const mouse = new THREE.Vector2(-9999, -9999);
 const raycaster = new THREE.Raycaster();
-let hitboxMesh; // 羞恥專用碰撞體
-let isHovered = false;
+
+
 
 // -------------------------------------------------------------
 // [愛 Love] 專屬變數
@@ -106,23 +106,26 @@ let loveEmbraceTarget = 0; // 環抱目標值
 // -------------------------------------------------------------
 // [羞恥 Shame] 專屬變數
 // -------------------------------------------------------------
-let shameGroup;
 let shameEnvGroup; // 羞恥專屬環境：羅馬競技場遺址
 const SHAME_HOVER_Y = 3.6; // 羞恥懸浮高度：球半徑約 2.2，抬高才不會埋進沙地
-let shameScribbles = []; // 羞恥本體：蠟筆塗鴉筆劃
-const shameFleeVel = new THREE.Vector3(); // 逃離鼠標的速度
+let shameAgents = [];             // 羞恥族群（每隻自己的狀態都在物件裡）
+let shameInkPool = null;          // 預先畫好的塗鴉線條
+const shameMet = {};              // 哪兩隻正處於「相遇中」
+let shameHudT = 0;
+const SHAME_POP = 5;              // 族群數量
+const SHAME_SCALE = 0.5;          // 縮小成原本的一半
+const SHAME_ARENA_A = 16.0, SHAME_ARENA_B = 12.5;  // 可活動的橢圓範圍（場地 17.5 × 14，扣掉身體半徑）
+const SHAME_TREE_SCALE = 1.35;    // 場內野樹的放大倍率
+const SHAME_SCARE_CHANCE = 0.2;   // 遇到同類嚇到自毀的機率
+const SHAME_MEET_DIST = 3.6;      // 多近算「遇到」
+const SHAME_IMMUNE = 2.5;         // 恢復後的緩衝秒數（避免連環爆）
+const SHAME_HUDDLE_TIME = 6;      // 緊縮護核最短秒數
+const SHAME_FLUSH_AT = 2.2;       // 刺激累積到這裡就泛紅（每次嚇到 +1，會慢慢消退）
+const SHAME_STIM_DECAY = 1 / 35;  // 刺激每秒消退多少
+const SHAME_FLUSH_TIME = 9;       // 泛紅最短秒數
+// FIXED-015: 羞恥由一隻改成族群 5 隻（一半大小、受驚逃竄、相遇 20% 嚇到自毀、被樹葉／殘骸碰到先解體再護核、刺激過多泛紅），光影維持羞恥自己的陰天；無頭 Chrome 快轉 10 分鐘：0 次穿牆／穿柱、0 錯誤
+// TODO-006: 羞恥族群手感待使用者確認（上面這組數值、逃竄速度、樹葉與殘骸密度）
 let crayonAlphaTex; // 蠟筆顆粒貼圖
-let shameFaceMat; // 鬼臉五官共用的白蠟筆筆觸材質
-let shameAccentMat; // 鬼臉周圍亂畫記號的粉紅筆觸材質
-let shameParticles;
-let shameDisassembleFactor = 0; // 0 = 完整閉合, 1 = 完全解體
-let targetShameFactor = 0;
-let isFlushed = false;
-let shameHuddle = false;          // 緊縮護核：縮小＋塗鴉變密＋膽小貼牆
-let shameHuddleFactor = 0;        // 0→1 插值（縮小與線條加密漸變）
-let shameHuddleTarget = null;     // 牆邊目標點
-const shameTiptoe = { t: 0 };      // 鬼祟節奏時鐘（鬼祟小步 vs 沒人看時的快速衝刺）
-const shameDash = { mode: 'rest', timer: 1.0, target: new THREE.Vector3() }; // 泛紅暴衝狀態機
 
 // 羞恥每幀運算的暫存物件（避免 64 筆劃 × 每幀 new 出一堆物件）
 const shamePosTmp = new THREE.Vector3();
@@ -175,8 +178,8 @@ const SINS_DATA = {
     morph: "七個不同頻率的精神幾何生命體構成之殖群",
     forage: "透過空間中流動的光絲微粒網絡共享能量，構成封閉能量循環",
     state: "生態平衡・7 隻生命體共生共鳴中",
-    cameraPos: { x: 0, y: 10.5, z: 26.5 },
-    targetPos: { x: 0, y: 3.2, z: -0.5 }
+    cameraPos: { x: 0, y: 54, z: 36 },      // 高空俯瞰：內街＋外圈都看得到
+    targetPos: { x: 0, y: 2, z: 3 }
   },
   pride: {
     title: "傲慢（Pride / 支配之冕）",
@@ -184,8 +187,8 @@ const SINS_DATA = {
     morph: "帝王紫晶核・鑽白八星環冕・紅寶頂珠・王金拱弧",
     forage: "不從事物質採集，專門吸收其餘六罪散溢的崇拜波紋維持光環",
     state: "傲然旋轉中・正以冷冽光輝排斥一切低階靠近",
-    cameraPos: { x: 0, y: 11.4, z: -4.4 },
-    targetPos: { x: 0, y: 10.2, z: -10 }
+    cameraPos: { x: 0, y: 12.6, z: -4.4 },
+    targetPos: { x: 0, y: 11.4, z: -10 }
   },
   greed: {
     title: "貪婪（Greed / 聚斂之爪）",
@@ -275,7 +278,6 @@ const hudFooter = document.querySelector('.hud-footer');
 // 初始化
 window.addEventListener('DOMContentLoaded', () => {
   initScene();
-  setupHitbox();
   buildLoveEnvironment();
   buildLoveSky();
   buildShameEnvironment();
@@ -285,6 +287,7 @@ window.addEventListener('DOMContentLoaded', () => {
   buildShameCreature();
   buildVoidCreature();
   buildSinsColony();
+  initSinsRoam();
   setupUI();
   setupMouseEvents();
   setSpecies('love'); // 預設展示「愛」
@@ -431,7 +434,8 @@ function setupSceneLighting() {
   const sun = scene.getObjectByName('sunLight');
   if (sun) { sun.shadow.normalBias = 0.03; sun.shadow.bias = -0.0003; }
   const pm = new THREE.PMREMGenerator(renderer);
-  if (loveEnvGroup) applyEnvReflections(loveEnvGroup, makeEnvTexture(pm, 'love'), 0.9);
+  const dayEnv = makeEnvTexture(pm, 'love');
+  if (loveEnvGroup) applyEnvReflections(loveEnvGroup, dayEnv, 0.9);
   sinsEnvTex = makeEnvTexture(pm, 'sins');
   if (sinsEnvGroup) applyEnvReflections(sinsEnvGroup, sinsEnvTex, 1.0);
   pm.dispose();
@@ -501,13 +505,6 @@ function initScene() {
   scene.add(hemiLight);
 
   window.addEventListener('resize', onWindowResize);
-}
-
-function setupHitbox() {
-  const hitboxGeo = new THREE.SphereGeometry(2.5, 16, 16);
-  const hitboxMat = new THREE.MeshBasicMaterial({ visible: false });
-  hitboxMesh = new THREE.Mesh(hitboxGeo, hitboxMat);
-  scene.add(hitboxMesh);
 }
 
 // —— 愛的環境格局：主幹道＋三條垂直岔路＋前後後街構成街廓 ——
@@ -2590,11 +2587,12 @@ function buildShameEnvironment() {
     const a = Math.random() * TAU, r = rnd(9, 14);
     const x = r * Math.sin(a), z = r * Math.cos(a) * 0.8;
     if (Math.abs(z) < 4 && Math.abs(x) < 12) continue;
-    const th = rnd(2.5, 4.2);
-    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.16, th, 6), new THREE.MeshStandardMaterial({ color: 0x5d4a38, roughness: 1 }));
+    const th = rnd(2.5, 4.2) * SHAME_TREE_SCALE;
+    SHAME_COLUMN_OBSTACLES.push({ x, z, m: 2.4 });   // 樹也要繞開，不然會鑽進樹冠
+    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.08 * SHAME_TREE_SCALE, 0.16 * SHAME_TREE_SCALE, th, 6), new THREE.MeshStandardMaterial({ color: 0x5d4a38, roughness: 1 }));
     tr.position.set(x, th / 2, z); tr.rotation.z = rnd(-0.2, 0.2); tr.castShadow = true; G.add(tr);
     for (let k = 0; k < 2; k++) {
-      const lf = new THREE.Mesh(new THREE.IcosahedronGeometry(rnd(0.7, 1.1), 1), bushMats[k]);
+      const lf = new THREE.Mesh(new THREE.IcosahedronGeometry(rnd(0.7, 1.1) * SHAME_TREE_SCALE, 1), bushMats[k]);
       lf.position.set(x + rnd(-0.4, 0.4), th + rnd(-0.2, 0.4), z + rnd(-0.4, 0.4)); lf.scale.y = 0.8; lf.castShadow = true; G.add(lf);
     }
   }
@@ -3254,13 +3252,34 @@ function buildSinsEnvironment() {
       const bm = bx(rnd(1.2, 2.6), 0.14, 0.16, rustMat, rnd(-fw / 2, fw / 2), 0.2, fz + rnd(0.5, 2.0), grp);
       bm.rotation.set(rnd(-0.2, 0.2), rnd(0, 3), rnd(-0.2, 0.2));
     }
+    // 背面：外圈巷道看得到，補窗、裂洞與藤蔓
+    for (let k = 0; k < NC; k++) {
+      const ox = (k - (NC - 1) / 2) * cw;
+      for (let y = 2.3; y < colH[k] - 1.2; y += 2.7) {
+        if (Math.random() < 0.3) continue;
+        const w = put(new THREE.PlaneGeometry(1.1, 1.6), winMat(Math.random() < 0.1 ? 'glassGreen' : pick(['glassDark', 'broken', 'boarded', 'barDark'])), ox, y, -fz - 0.03, grp, false);
+        w.rotation.y = Math.PI;
+        bx(1.4, 0.12, 0.3, stoneMat, ox, y - 0.9, -fz - 0.1, grp);
+      }
+      for (let j = 0; j < 4; j++) {
+        const v = put(new THREE.IcosahedronGeometry(rnd(0.25, 0.6), 0), Math.random() < 0.5 ? vineMat : vineDark, ox + rnd(-cw / 2, cw / 2), rnd(0.6, colH[k]), -fz - 0.1, grp, false);
+        v.scale.set(rnd(0.9, 1.8), rnd(0.9, 2.4), 0.45);
+      }
+    }
+    cyl(0.12, 0.12, h * 0.7, verdiMat, fw / 2 - 0.5, h * 0.35, -fz - 0.15, grp, 7);
     addContactShadow(grp, 0, fz + 0.8, fw + 2.5, 3.4, 0.55);
+    {   // 登記佔地：正面多留 1.1（鐵走廊、招牌、垂板），背面 0.35
+      const c = Math.round(Math.cos(rotY)), n = Math.round(Math.sin(rotY));
+      const back = fz + 0.35, front = fz + 1.1, mid = (front - back) / 2, half = (front + back) / 2;
+      sinsAddObstacle(cx + n * mid, cz + c * mid, n ? half : fw / 2 + 0.1, n ? fw / 2 + 0.1 : half, true);
+    }
     return { grp, fw, bd, h, fz };
   }
 
   // 街道兩側：留 |x|<8.8 給生物活動
   [-1, 1].forEach(s => {
     [-18, -11.6, -5.2, 1.2, 7.6, 14].forEach((z, i) => {
+      if (i === 1) return;   // 這一格留空＝通往外圈巷道的通道
       const bd = rnd(5.2, 7), h = rnd(8, 15.5) + (Math.abs(z) < 3 ? 0 : 1.5);
       const style = (i + (s > 0 ? 1 : 0)) % 3 === 0 ? 'factory' : (i + (s > 0 ? 0 : 1)) % 2 === 0 ? 'cell' : 'tenement';
       const b = addBuilding(s * (8.8 + bd / 2), z, 6.2, bd, h, s < 0 ? Math.PI / 2 : -Math.PI / 2, style);
@@ -3274,6 +3293,7 @@ function buildSinsEnvironment() {
         const valve = put(new THREE.TorusGeometry(0.28, 0.04, 5, 12), copperMat, -1.2, 2.45, b.fz + 1.3, g); valve.rotation.x = Math.PI / 2;
         steam(-1.2, 2.6, b.fz + 1.3, 0.35, g);
         cyl(0.18, 0.18, 1.0, copperMat, -1.2, 2.2, b.fz + 1.3, g, 8);
+        const tx = s * (8.8 - 1.2); sinsAddObstacle(tx, z, 1.2, 2.8);
       }
     });
   });
@@ -3337,13 +3357,15 @@ function buildSinsEnvironment() {
     net.material.map.repeat.set(fl / 0.8, 2);
   });
   // 守衛亭＋沙包
-  bx(2.4, 2.6, 2.2, plateRustMat, -4.5, 1.3, -14.5);
-  bx(2.8, 0.25, 2.6, ironMat, -4.5, 2.7, -14.5);
-  put(new THREE.PlaneGeometry(1.4, 0.9), winMat('glassLit'), -4.5, 1.7, -13.38, G, false);
+  bx(2.4, 2.6, 2.2, plateRustMat, -4.5, 1.3, -15.7);
+  sinsAddObstacle(-4.5, -15.7, 1.5, 1.4);
+  sinsAddObstacle(-3.1, -14.2, 1.7, 0.4);
+  bx(2.8, 0.25, 2.6, ironMat, -4.5, 2.7, -15.7);
+  put(new THREE.PlaneGeometry(1.4, 0.9), winMat('glassLit'), -4.5, 1.7, -14.58, G, false);
   const sandMat = new THREE.MeshStandardMaterial({ color: 0x5a5240, roughness: 1 });
-  for (let k = 0; k < 6; k++) { const sb = bx(0.9, 0.35, 0.5, sandMat, -3.0 + k * 0.45 - 1.2 + (k % 2) * 0.2, 0.2 + Math.floor(k / 3) * 0.33, -12.8); sb.rotation.y = rnd(-0.1, 0.1); }
+  for (let k = 0; k < 6; k++) { const sb = bx(0.9, 0.35, 0.5, sandMat, -3.0 + k * 0.45 - 1.2 + (k % 2) * 0.2, 0.2 + Math.floor(k / 3) * 0.33, -14.2); sb.rotation.y = rnd(-0.1, 0.1); }
   // 遠景天際線：高樓剪影＋亮窗＋大煙囪冒煙＋時鐘塔
-  const backMat = new THREE.MeshStandardMaterial({ color: 0x151c18, roughness: 1 });
+  const backMat = new THREE.MeshStandardMaterial({ map: brickTex, color: 0x4a524c, roughness: 1 });   // 北側天際線：磚牆剪影
   for (let i = -5; i <= 5; i++) {
     const bw = 7 + Math.random() * 4, bh = 15 + Math.random() * 11;
     const b = bx(bw, bh, 4, backMat, i * 8.6 + rnd(-1.5, 1.5), bh / 2, WZ - 6 - Math.random() * 5);
@@ -3363,23 +3385,48 @@ function buildSinsEnvironment() {
     const sm = put(new THREE.ConeGeometry(2.0, 6, 8), new THREE.MeshBasicMaterial({ color: ZAUN.smoke, transparent: true, opacity: 0.12, depthWrite: false }), sx + 0.6, stackH + 3.4, sz, G, false);
     sm.rotation.z = 0.25;
   });
-  // 兩側遠景樓牆：封住場景邊緣
+  // ---------- 外圈街區：東、西、南三面完整街屋，正面朝內，圍出可以走的巷道 ----------
   [-1, 1].forEach(s => {
-    for (let k = 0; k < 6; k++) {
-      const hh = rnd(14, 24);
-      const b = bx(6, hh, 7, backMat, s * rnd(28, 31), hh / 2, -22 + k * 9);
-      for (let w = 0; w < 4; w++) if (Math.random() < 0.6) put(new THREE.PlaneGeometry(0.6, 0.9), Math.random() < 0.5 ? chemGlowMat : amberGlowMat, b.position.x - s * 3.03, rnd(2, hh - 1.5), b.position.z + rnd(-2.5, 2.5), G, false).rotation.y = -s * Math.PI / 2;
-    }
+    [-12.2, -3.2, 5.8, 14.8, 23.8].forEach((z, k) => {
+      const bd = rnd(5, 6);
+      addBuilding(s * (25.2 + bd / 2), z, 8.9, bd, rnd(11, 18), s < 0 ? Math.PI / 2 : -Math.PI / 2, (k + (s > 0 ? 1 : 0)) % 2 ? 'cell' : 'tenement');
+    });
   });
-  for (let k = -3; k <= 3; k++) bx(8, rnd(14, 22), 6, backMat, k * 9, 9, 33);   // 鏡頭後方
+  for (let k = -3; k <= 3; k++) addBuilding(k * 9, 30 + 2.75, 8.9, 5.5, rnd(9, 13), Math.PI, k % 2 ? 'cell' : 'tenement');   // 南面
+  // 外圈巷道的地面細節：積水、石板、雜草、瓦礫
+  for (let i = 0; i < 46; i++) {
+    const south = i % 3 === 0, sd = i % 2 ? 1 : -1;
+    const ox = south ? rnd(-23, 23) : sd * rnd(17, 23.5), oz = south ? rnd(19, 27) : rnd(-14, 27);
+    if (i < 10) { const p = put(new THREE.CircleGeometry(rnd(0.5, 1.5), 10), puddleMat, ox, 0.016 + i * 0.0005, oz, G, false); p.rotation.x = -Math.PI / 2; }
+    else if (i < 26) { const sl = put(new THREE.BoxGeometry(rnd(0.8, 2.2), rnd(0.08, 0.16), rnd(0.8, 1.8)), slabMat, ox, 0.04, oz, G); sl.rotation.set(rnd(-0.08, 0.08), rnd(0, 3), rnd(-0.08, 0.08)); }
+    else { const p = put(new THREE.CircleGeometry(rnd(1.5, 3.6), 12), dirtMats[i % 3], ox, 0.012 + i * 0.0004, oz, G, false); p.rotation.set(-Math.PI / 2, 0, rnd(0, 3)); }
+  }
+  for (let i = 0; i < 130; i++) {
+    const south = i % 3 === 0, sd = i % 2 ? 1 : -1;
+    const w = put(new THREE.ConeGeometry(rnd(0.05, 0.1), rnd(0.35, 0.9), 4), weedMats[i % 4], south ? rnd(-24, 24) : sd * rnd(16.5, 24.5), 0.2, south ? rnd(18.5, 29) : rnd(-15, 28), G, false);
+    w.rotation.set(rnd(-0.4, 0.4), 0, rnd(-0.4, 0.4));
+  }
+  // 外圈路燈（沿用瓦斯燈閃爍）
+  [[-24.0, 1.3, 0x39d353], [24.0, 10.3, 0xd4a017], [0, 28.6, 0x39d353]].forEach(([lx, lz, col]) => {
+    const bm = new THREE.MeshStandardMaterial({ color: 0x2a3a24, emissive: col, emissiveIntensity: 1.5 });
+    bx(0.5, 0.6, 0.5, stoneMat, lx, 0.3, lz);
+    cyl(0.1, 0.14, 4.6, ironMat, lx, 2.9, lz, G, 8);
+    bx(0.5, 0.1, 0.5, brassMat, lx, 5.15, lz);
+    put(new THREE.BoxGeometry(0.38, 0.55, 0.38), bm, lx, 5.45, lz, G, false);
+    cyl(0.0, 0.34, 0.3, brassMat, lx, 5.85, lz, G, 4);
+    const lamp = new THREE.PointLight(col, 1.1, 20, 2);
+    lamp.position.set(lx, 5.4, lz); G.add(lamp);
+    sinsLamps.push({ light: lamp, bulbMat: bm, base: 1.1 });
+    sinsAddObstacle(lx, lz, 0.3, 0.3);
+  });
 
   // ---------- 蒸氣龐克機械：齒輪、管橋、閥門、壓力錶、吊籠 ----------
   const gearAt = (x, y, z, R, mat, rotY, teeth) => {
     const gm = put(gearGeo(R, teeth || 14, 0.35), mat, x, y, z, G);
     gm.rotation.y = rotY; return gm;
   };
-  gearAt(-8.75, 7.5, -8.5, 1.8, brassMat, Math.PI / 2, 14);
-  gearAt(-8.75, 5.0, -7.4, 1.0, ironMat, Math.PI / 2, 10);
+  gearAt(-8.75, 7.5, -6.2, 1.8, brassMat, Math.PI / 2, 14);
+  gearAt(-8.75, 5.0, -5.1, 1.0, ironMat, Math.PI / 2, 10);
   gearAt(8.7, 8.5, 3, 2.2, brassMat, -Math.PI / 2, 16);
   gearAt(8.7, 6.2, 5.0, 1.2, copperMat, -Math.PI / 2, 10);
   gearAt(8.7, 10.5, -6, 1.5, ironMat, -Math.PI / 2, 12);
@@ -3410,7 +3457,7 @@ function buildSinsEnvironment() {
     for (let k = 0; k < 9; k++) { const l = put(new THREE.TorusGeometry(0.07, 0.016, 4, 8), ironMat, cx, 4.5 + k * 0.28, cz, G, false); l.rotation.set(k % 2 ? 0 : Math.PI / 2, 0, 0); }
   });
   // 晾衣線與電線：橫跨街道的下垂線，掛幾塊破布
-  [[-9, 4, 9, 5.3, -10], [-9, 6, 9, 6.6, 6]].forEach(([x0, y0, x1, y1, z]) => {
+  [[-9, 6.6, 9, 7.6, -6], [-9, 8.2, 9, 8.6, 6]].forEach(([x0, y0, x1, y1, z]) => {
     const pts = [];
     for (let t = 0; t <= 1; t += 0.05) pts.push(new THREE.Vector3(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t - Math.sin(t * Math.PI) * 1.1, z));
     put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 20, 0.02, 4), wireMat, 0, 0, 0, G, false);
@@ -3471,13 +3518,19 @@ function buildSinsEnvironment() {
     });
     G.add(grp);
   }
+  sinsAddObstacle(-6, 3, 1.9, 1.5); sinsAddObstacle(7, 14, 1.7, 1.9); sinsAddObstacle(-6.2, -2.5, 1.0, 1.0); sinsAddObstacle(5.5, 5, 0.8, 0.6);
+  [-2, 9].forEach((pz) => [-8, 8].forEach((sx) => sinsAddObstacle(sx, pz, 1.3, 0.3)));          // 管橋 A 架
+  [[-6.5, -2], [7, 9]].forEach(([cx, cz]) => sinsAddObstacle(cx, cz, 0.65, 0.65));               // 吊籠
+  [[-7.8, 2], [7.8, 10], [-7.8, 14]].forEach(([lx, lz]) => sinsAddObstacle(lx, lz, 0.3, 0.3));    // 瓦斯燈
   buildBurntCar(-6, 3, 0.5);
   buildBurntCar(7, 14, -0.9);
-  [[6.4, 6], [-6.4, -9], [5.9, -12], [-5.6, 12]].forEach(([ox, oz]) => {      // 油桶
+  [[6.4, 6], [-6.6, -6.2], [6.4, -3.6], [-5.6, 12]].forEach(([ox, oz]) => {      // 油桶
+    sinsAddObstacle(ox, oz, 0.45, 0.45);
     const b = cyl(0.42, 0.42, 1.0, plateRustMat, ox, 0.5, oz, G, 12);
     [0.25, 0.75].forEach(y => { const r = put(new THREE.TorusGeometry(0.43, 0.025, 4, 14), ironMat, ox, y, oz); r.rotation.x = Math.PI / 2; });
   });
-  [[5.2, -6], [-5.0, 8.5], [6.6, 0.5]].forEach(([ox, oz]) => {                // 木箱堆
+  [[5.8, -5.6], [-5.0, 8.5], [6.6, 0.5]].forEach(([ox, oz]) => {                // 木箱堆
+    sinsAddObstacle(ox, oz, 0.75, 0.75);
     const w = pick([0x4a3a28, 0x3e3426]);
     const m = new THREE.MeshStandardMaterial({ color: w, roughness: 1 });
     const c1 = bx(1.0, 1.0, 1.0, m, ox, 0.5, oz); c1.rotation.y = rnd(-0.4, 0.4);
@@ -3504,6 +3557,7 @@ function buildSinsEnvironment() {
     }
     G.add(rubble);
   }
+  mergeStaticMeshes(G);   // 不動的零件合併，減少繪製次數
 }
 
 // 舊版 Zaun 街屋環境（方塊街屋，已不再使用，保留以便還原）
@@ -6020,67 +6074,82 @@ function setupLovePicking() {
 // 3. 構建「羞恥 (Shame)」：發光核心＋圍繞它的塗鴉筆劃
 // -------------------------------------------------------------
 function buildShameCreature() {
-  shameGroup = new THREE.Group();
-  shameGroup.position.y = SHAME_HOVER_Y;
-  scene.add(shameGroup);
+  crayonAlphaTex = createCrayonAlphaTexture();   // 蠟筆顆粒貼圖（全部筆劃共用）
+  buildShameInkPool();
+  for (let i = 0; i < SHAME_POP; i++) spawnShameAgent(i);
+  buildShameHazards();
+}
 
-  // 蠟筆顆粒貼圖（全部筆劃共用）
-  crayonAlphaTex = createCrayonAlphaTexture();
+// 塗鴉線條池：5 隻 × 64 筆，若每筆重畫都重建 TubeGeometry 會卡 → 先畫好一批，重畫時換一條來用
+function buildShameInkPool() {
+  shameInkPool = { thin: [], thick: [] };
+  for (let i = 0; i < 72; i++) {
+    const curve = generateScribbleCurve();
+    shameInkPool.thin.push(new THREE.TubeGeometry(curve, 100, 0.03, 5, false));
+    shameInkPool.thick.push(new THREE.TubeGeometry(curve, 100, 0.03 * 1.95, 5, false));   // 緊縮護核用：線條變粗變密
+  }
+}
 
-  // 鬼臉五官：黑蠟筆筆觸，只有散開時才浮出來
-  shameFaceMat = new THREE.MeshBasicMaterial({
-    color: 0x14100e,
-    alphaMap: crayonAlphaTex,
-    alphaTest: 0.2,
-  });
+// 換一條線（只換資料參照，不重建；drawRange 各筆自己的）
+function shameSwapInk(geo, thick) {
+  const src = pickOne(thick ? shameInkPool.thick : shameInkPool.thin);
+  geo.setIndex(src.index);
+  geo.setAttribute('position', src.attributes.position);
+  geo.setAttribute('normal', src.attributes.normal);
+  geo.setAttribute('uv', src.attributes.uv);
+}
 
-  // 鬼臉周圍的亂畫記號：也是黑色，像用同一支筆亂塗
-  shameAccentMat = new THREE.MeshBasicMaterial({
-    color: 0x14100e,
-    alphaMap: crayonAlphaTex,
-    alphaTest: 0.2,
-  });
+// 生出一隻羞恥
+function spawnShameAgent(i) {
+  const ink = (color) => new THREE.MeshBasicMaterial({ color, alphaMap: crayonAlphaTex, alphaTest: 0.2 });
+  const a = {
+    id: i, group: new THREE.Group(), scribbles: [],
+    inkMat: ink(0xc41e4a), faceMat: ink(0x14100e), accentMat: ink(0x14100e),   // 每隻自己一組，泛紅時才不會全部一起紅
+    f: 0, fTarget: 0,                    // 解體程度：0 完整、1 完全散開
+    huddleF: 0,                          // 緊縮程度
+    flushed: false, flushT: 0,
+    state: 'roam', stateT: 0, cause: '', huddleTarget: null,
+    mode: 'freeze', modeT: Math.random() * 1.5,    // 受驚動物的節奏：freeze 僵住 → bolt 狂奔 → scurry 小碎步
+    heading: Math.random() * Math.PI * 2, zigT: 0, speed: 0,
+    stim: 0, immuneT: 2 + Math.random() * 2, hovered: false,
+    tiptoe: Math.random() * 3,
+  };
+  scene.add(a.group);
+  const ang = i / SHAME_POP * Math.PI * 2 + Math.random() * 0.5;
+  a.group.position.set(Math.cos(ang) * SHAME_ARENA_A * 0.65, SHAME_HOVER_Y, Math.sin(ang) * SHAME_ARENA_B * 0.65);
+  a.group.scale.setScalar(SHAME_SCALE);
 
-  // 64 組蠟筆塗鴉筆劃：整隻生物就是這團塗鴉，沒有核心
-  for (let i = 0; i < 64; i++) {
-    const scribble = buildShameScribble(i, 64);
-    shameScribbles.push(scribble);
-    shameGroup.add(scribble);
+  for (let k = 0; k < 64; k++) {
+    const s = buildShameScribble(k, 64, a);
+    a.scribbles.push(s);
+    a.group.add(s);
   }
 
-  const pCount = 550;
-  const pGeo = new THREE.BufferGeometry();
+  const pCount = 160;   // 單隻時是 550；五隻合計 800
   const pPos = new Float32Array(pCount * 3);
-  const pVels = [];
-
-  for (let i = 0; i < pCount; i++) {
-    const r = 2.0 + Math.random() * 6.0;
-    const theta = Math.random() * Math.PI * 2;
-    const phi = (Math.random() - 0.5) * Math.PI;
-
-    pPos[i * 3] = r * Math.cos(phi) * Math.cos(theta);
-    pPos[i * 3 + 1] = r * Math.sin(phi);
-    pPos[i * 3 + 2] = r * Math.cos(phi) * Math.sin(theta);
-
-    pVels.push({
-      baseR: r,
-      theta: theta,
-      speed: 0.005 + Math.random() * 0.01,
-    });
+  const vels = [];
+  for (let k = 0; k < pCount; k++) {
+    const r = 2.0 + Math.random() * 3.5;
+    const theta = Math.random() * Math.PI * 2, phi = (Math.random() - 0.5) * Math.PI;
+    pPos[k * 3] = r * Math.cos(phi) * Math.cos(theta);
+    pPos[k * 3 + 1] = r * Math.sin(phi);
+    pPos[k * 3 + 2] = r * Math.cos(phi) * Math.sin(theta);
+    vels.push({ baseR: r, theta, speed: 0.005 + Math.random() * 0.01 });
   }
-
+  const pGeo = new THREE.BufferGeometry();
   pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
-  const pMat = new THREE.PointsMaterial({
-    color: 0xf43f5e,
-    size: 0.11,
-    transparent: true,
-    opacity: 0.7,
-    blending: THREE.AdditiveBlending,
-  });
+  a.particles = new THREE.Points(pGeo, new THREE.PointsMaterial({
+    color: 0xf43f5e, size: 0.11, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false,
+  }));
+  a.particles.frustumCulled = false;
+  a.vels = vels;
+  a.group.add(a.particles);
 
-  shameParticles = new THREE.Points(pGeo, pMat);
-  shameParticles.userData = { vels: pVels };
-  shameGroup.add(shameParticles);
+  // 滑鼠用的隱形碰撞球（縮放跟著 group 走）
+  a.hit = new THREE.Mesh(new THREE.SphereGeometry(2.5, 12, 10), new THREE.MeshBasicMaterial({ visible: false }));
+  a.hit.userData.shameAgent = a;
+  a.group.add(a.hit);
+  shameAgents.push(a);
 }
 
 // -------------------------------------------------------------
@@ -6162,31 +6231,26 @@ function randomShameScatterPos(index, total) {
   return v;
 }
 
-function buildShameScribble(scatterIndex, scatterTotal) {
+function buildShameScribble(scatterIndex, scatterTotal, agent) {
   const grp = new THREE.Group();
 
-  const curve = generateScribbleCurve();
   const tubularSegs = 100;
   const radialSegs = 5;
-  const inkRadius = 0.03; // 筆劃變密後稍微收細，才不會糊成一團
 
-  // 蠟筆筆觸：深玫瑰紅、顆粒 alpha 挖毛邊，沒有光暈沒有邊框
-  const inkGeo = new THREE.TubeGeometry(curve, tubularSegs, inkRadius, radialSegs, false);
-  const inkMat = new THREE.MeshBasicMaterial({
-    color: 0xc41e4a,
-    alphaMap: crayonAlphaTex,
-    alphaTest: 0.2,
-  });
-  const inkMesh = new THREE.Mesh(inkGeo, inkMat);
+  // 蠟筆筆觸：線條資料來自共用池，材質用這隻自己的
+  const inkGeo = new THREE.BufferGeometry();
+  shameSwapInk(inkGeo, false);
+  inkGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 2.6);
+  const inkMesh = new THREE.Mesh(inkGeo, agent.inkMat);
   grp.add(inkMesh);
 
   // 散開後這團塗鴉會轉向鏡頭，長出一張黑蠟筆鬼臉
-  const face = buildShameGhostFace();
+  const face = buildShameGhostFace(agent);
   grp.add(face);
 
   grp.userData = {
     inkMesh: inkMesh,
-    inkRadius: inkRadius,
+    agent: agent,
     tubularSegs: tubularSegs,
     radialSegs: radialSegs,
     indexCount: inkGeo.index.count,
@@ -6431,7 +6495,7 @@ function buildGhostStrayGeos(count) {
   return geos;
 }
 
-function buildShameGhostFace() {
+function buildShameGhostFace(agent) {
   const face = new THREE.Group();
   const whiteGeos = []; // 白色五官
   const accentGeos = []; // 粉紅亂畫記號
@@ -6459,9 +6523,9 @@ function buildShameGhostFace() {
   buildGhostStrayGeos(3 + Math.floor(Math.random() * 3)).forEach(g => accentGeos.push(g));
 
   const whiteGeo = mergeStrokeGeos(whiteGeos);
-  if (whiteGeo) face.add(new THREE.Mesh(whiteGeo, shameFaceMat));
+  if (whiteGeo) face.add(new THREE.Mesh(whiteGeo, agent.faceMat));
   const accentGeo = mergeStrokeGeos(accentGeos);
-  if (accentGeo) face.add(new THREE.Mesh(accentGeo, shameAccentMat));
+  if (accentGeo) face.add(new THREE.Mesh(accentGeo, agent.accentMat));
 
   face.position.z = 2.3 + Math.random() * 0.25; // 貼在球殻外側，不會被筆劃埋住
   return face;
@@ -6469,23 +6533,17 @@ function buildShameGhostFace() {
 
 function updateScribbleDraw(scribble, delta) {
   const ud = scribble.userData;
-  ud.drawT += delta * (isFlushed ? 2.4 : 1); // 泛紅時線條自我重畫快一倍多
+  ud.drawT += delta * (ud.agent.flushed ? 2.4 : 1); // 泛紅時線條自我重畫快一倍多
 
   if (ud.drawT >= ud.cycle) {
     // 這一輪畫完 → 換一條新的亂塗
     ud.drawT = 0;
-    ud.cycle = isFlushed ? 1.0 + Math.random() * 0.8 : 3.0 + Math.random() * 2.2;
+    ud.cycle = ud.agent.flushed ? 1.0 + Math.random() * 0.8 : 3.0 + Math.random() * 2.2;
 
-    const curve = generateScribbleCurve();
-    // 緊縮護核時塗鴉變密：每根線條粗一點，整團讀成密集的亂塗而不是稀疏線條
-    const thick = ud.inkRadius * (1 + 0.95 * shameHuddleFactor);
-    const newInk = new THREE.TubeGeometry(curve, ud.tubularSegs, thick, ud.radialSegs, false);
-    ud.inkMesh.geometry.dispose();
-    ud.inkMesh.geometry = newInk;
-    ud.indexCount = newInk.index.count;
+    shameSwapInk(ud.inkMesh.geometry, ud.agent.huddleF > 0.5);   // 緊縮護核時線條變粗變密
 
     // 收合狀態下才換散開方向，避免散開中整條瞬移
-    if (shameDisassembleFactor < 0.15) {
+    if (ud.agent.f < 0.15) {
       ud.scatterPos.copy(randomShameScatterPos(ud.scatterIndex, 64));
     }
   }
@@ -8306,6 +8364,309 @@ function createSinPetalGeometry() {
   return geo;
 }
 
+// -------------------------------------------------------------
+// 七大罪：在地圖中漫遊（街道 → 北側通道／南廣場 → 外圈巷道）
+//   做法：建築與大型雜物登記成方框（sinsObstacles）→ 算每個格子離障礙多遠 →
+//   每隻用自己的身體半徑找路（BFS）＋拉直路徑 → 保證整條路都放得下牠，不會穿模。
+// FIXED-016: 七大罪七隻漫遊（怠慢極慢），不穿建築；外圈建築改成完整街屋並可走到，場景零件合併減少繪製次數
+// -------------------------------------------------------------
+const sinsObstacles = [];
+const SINS_BOUND = { x0: -26, x1: 26, z0: -15.5, z1: 29.5 };
+const SINS_CELL = 0.5;
+const SINS_PERSONAL = 0.75;   // 兩隻之間最少保持「半徑和」的幾成（半徑已含透明的光暈，0.75 時實體不會碰到）
+let sinsGrid = null, sinsGW = 0, sinsGH = 0;
+
+// r＝身體半徑（量實際模型得到）；speed＝公尺/秒；rest＝每段路之後休息幾秒 [最短, 最長]
+const SINS_MOVE = {
+  pride:    { r: 2.4, speed: 1.3, rest: [2, 5] },      // 從容巡視
+  greed:    { r: 2.9, speed: 1.9, rest: [0.5, 2] },    // 到處搜刮
+  wrath:    { r: 1.6, speed: 3.4, rest: [0.3, 1.5] },  // 暴衝
+  envy:     { r: 1.8, speed: 2.0, rest: [1, 3] },      // 走走停停偷看
+  lust:     { r: 1.5, speed: 1.6, rest: [1, 3] },      // 輕柔滑行
+  gluttony: { r: 2.1, speed: 1.0, rest: [1, 4] },      // 笨重
+  sloth:    { r: 3.1, speed: 0.1, rest: [8, 20] },     // 怠慢：非常緩慢，一分鐘走不到 6 公尺
+};
+
+function sinsAddObstacle(x, z, hw, hd, tall) { sinsObstacles.push({ x, z, hw, hd, tall: !!tall }); }
+
+// (x,z) 離最近的障礙／邊界多遠（負值＝在障礙裡）
+function sinsClear(x, z) {
+  let m = Math.min(x - SINS_BOUND.x0, SINS_BOUND.x1 - x, z - SINS_BOUND.z0, SINS_BOUND.z1 - z);
+  for (let i = 0; i < sinsObstacles.length; i++) {
+    const o = sinsObstacles[i];
+    const dx = Math.abs(x - o.x) - o.hw, dz = Math.abs(z - o.z) - o.hd;
+    const d = dx > 0 && dz > 0 ? Math.hypot(dx, dz) : Math.max(dx, dz);
+    if (d < m) m = d;
+  }
+  return m;
+}
+
+function buildSinsGrid() {
+  sinsGW = Math.round((SINS_BOUND.x1 - SINS_BOUND.x0) / SINS_CELL) + 1;
+  sinsGH = Math.round((SINS_BOUND.z1 - SINS_BOUND.z0) / SINS_CELL) + 1;
+  sinsGrid = new Float32Array(sinsGW * sinsGH);
+  for (let j = 0; j < sinsGH; j++) for (let i = 0; i < sinsGW; i++) {
+    sinsGrid[j * sinsGW + i] = sinsClear(SINS_BOUND.x0 + i * SINS_CELL, SINS_BOUND.z0 + j * SINS_CELL);
+  }
+}
+const sinsCellX = (k) => SINS_BOUND.x0 + (k % sinsGW) * SINS_CELL;
+const sinsCellZ = (k) => SINS_BOUND.z0 + Math.floor(k / sinsGW) * SINS_CELL;
+
+// 離 (x,z) 最近、放得下半徑 r 的格子
+function sinsNearestCell(x, z, r) {
+  let best = -1, bd = Infinity;
+  for (let k = 0; k < sinsGrid.length; k++) {
+    if (sinsGrid[k] < r) continue;
+    const d = (sinsCellX(k) - x) ** 2 + (sinsCellZ(k) - z) ** 2;
+    if (d < bd) { bd = d; best = k; }
+  }
+  return best;
+}
+
+// 兩點之間直線走過去，全程都放得下半徑 r 嗎
+function sinsLineClear(x0, z0, x1, z1, r) {
+  const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.25);
+  for (let i = 0; i <= n; i++) {
+    const t = n ? i / n : 0;
+    if (sinsClear(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t) < r) return false;
+  }
+  return true;
+}
+
+// 從 (x,z) 到一個隨機可到達的地方的路徑；先把走得到的格子全掃出來再挑，所以一定到得了
+// avoid：[{x,z,need}] 目前停著的同伴，路要繞開牠們
+function sinsFindPath(x, z, r, avoid) {
+  const near = (px, pz) => avoid.some((o) => { const d = Math.hypot(px - o.x, pz - o.z); return d < o.need && d < Math.hypot(x - o.x, z - o.z); });
+  const start = sinsNearestCell(x, z, r);
+  if (start < 0) return [];
+  const prev = new Int32Array(sinsGrid.length).fill(-1);
+  const queue = [start];
+  prev[start] = start;
+  for (let h = 0; h < queue.length; h++) {
+    const k = queue[h], i = k % sinsGW, j = (k - i) / sinsGW;
+    for (let d = 0; d < 8; d++) {
+      const di = [1, -1, 0, 0, 1, 1, -1, -1][d], dj = [0, 0, 1, -1, 1, -1, 1, -1][d];
+      const ni = i + di, nj = j + dj;
+      if (ni < 0 || nj < 0 || ni >= sinsGW || nj >= sinsGH) continue;
+      const nk = nj * sinsGW + ni;
+      if (prev[nk] >= 0 || sinsGrid[nk] < r || near(sinsCellX(nk), sinsCellZ(nk))) continue;
+      prev[nk] = k;
+      queue.push(nk);
+    }
+  }
+  // 一半機率挑外圈巷道當目的地，不然外圈面積小、很少走到
+  let goal = queue[Math.floor(Math.random() * queue.length)];
+  const wantOuter = Math.random() < 0.5;
+  for (let t = 0; t < 40; t++) {
+    const g = queue[Math.floor(Math.random() * queue.length)];
+    if ((Math.abs(sinsCellX(g)) > 15.5) === wantOuter) { goal = g; break; }
+  }
+  const cells = [];
+  for (let k = goal; k !== start; k = prev[k]) cells.push(k);
+  cells.reverse();
+  // 拉直：能直走就不要沿著格子鋸齒走
+  const path = [];
+  let cx = x, cz = z, i = 0;
+  const ok = (c) => {
+    const ex = sinsCellX(c), ez = sinsCellZ(c);
+    if (!sinsLineClear(cx, cz, ex, ez, r - 0.1)) return false;
+    if (avoid.length) for (let t = 0; t <= 1; t += 0.05) if (near(cx + (ex - cx) * t, cz + (ez - cz) * t)) return false;
+    return true;
+  };
+  while (i < cells.length) {
+    let j = Math.min(cells.length - 1, i + 60);
+    while (j > i && !ok(cells[j])) j -= j - i > 12 ? 6 : 1;
+    cx = sinsCellX(cells[j]); cz = sinsCellZ(cells[j]);
+    path.push({ x: cx, z: cz });
+    i = j + 1;
+  }
+  return path;
+}
+
+function initSinsRoam() {
+  buildSinsGrid();
+  for (const key in sinCreatures) {
+    const g = sinCreatures[key].group, cfg = SINS_MOVE[key], b = g.userData.basePos;
+    const k = sinsNearestCell(b.x, b.z, cfg.r + 0.2);   // 起點若太靠近雜物，挪到最近的空地
+    if (k >= 0 && sinsClear(b.x, b.z) < cfg.r) { b.x = sinsCellX(k); b.z = sinsCellZ(k); }
+    g.position.x = b.x; g.position.z = b.z;
+    g.userData.roam = { path: [], rest: Math.random() * 2, v: 0, t: Math.random() * 10, stuck: 0, camPos: b.clone() };
+  }
+}
+
+// 不同的罪有不同的走路節奏（回傳 0~1.x 的速度倍率）
+function sinsGait(key, t) {
+  if (key === 'wrath') return Math.sin(t * 2.2) > 0.1 ? 1.35 : 0.25;          // 一陣一陣暴衝
+  if (key === 'envy') return (t % 2.0) < 1.1 ? 1.25 : 0;                       // 走兩步、停下偷看
+  if (key === 'lust') return 0.75 + 0.35 * Math.sin(t * 1.6);                  // 滑行起伏
+  if (key === 'gluttony') return 0.6 + 0.5 * Math.max(0, Math.sin(t * 2.6));   // 一頓一頓
+  if (key === 'sloth') return 0.35 + 0.65 * Math.max(0, Math.sin(t * 0.8));    // 偶爾才挪一下
+  return 1;
+}
+
+function updateSinsRoam(dt) {
+  const frozen = isSinsActionRunning;   // 狂宴／漩渦進行中：停在原地，演完再走
+  for (const key in sinCreatures) {
+    const g = sinCreatures[key].group, cfg = SINS_MOVE[key], b = g.userData.basePos, m = g.userData.roam;
+    if (!frozen) {
+      m.t += dt;
+      if (m.rest > 0) { m.rest -= dt; m.v = 0; }
+      else if (!m.path.length) {
+        const avoid = [];
+        for (const k2 in sinCreatures) {
+          const u = sinCreatures[k2].group.userData;
+          if (k2 === key || Math.abs(u.basePos.y - b.y) > 6) continue;
+          if (k2 === 'sloth' || u.roam.v < 0.05) avoid.push({ x: u.basePos.x, z: u.basePos.z, need: (cfg.r + SINS_MOVE[k2].r) * SINS_PERSONAL + 0.2 });
+        }
+        m.path = sinsFindPath(b.x, b.z, cfg.r + 0.12, avoid);
+        if (!m.path.length) m.rest = 1;
+      } else {
+        const tgt = m.path[0], dx = tgt.x - b.x, dz = tgt.z - b.z, d = Math.hypot(dx, dz);
+        m.v += (cfg.speed * sinsGait(key, m.t) - m.v) * Math.min(1, dt * 4);
+        const step = Math.min(d, m.v * dt);
+        if (d < 0.02 || step >= d) {
+          b.x = tgt.x; b.z = tgt.z;
+          m.path.shift();
+          if (!m.path.length) m.rest = cfg.rest[0] + Math.random() * (cfg.rest[1] - cfg.rest[0]);
+        } else {
+          const nx = b.x + dx / d * step, nz = b.z + dz / d * step;
+          // 不要撞進別隻身體裡：會更靠近就停，等太久就改走別的路
+          let blocked = false;
+          for (const k2 in sinCreatures) {
+            if (k2 === key) continue;
+            const o = sinCreatures[k2].group.userData.basePos;
+            if (Math.abs(o.y - b.y) > 6) continue;   // 傲慢在高空，不擋路
+            const need = (cfg.r + SINS_MOVE[k2].r) * SINS_PERSONAL, nd = Math.hypot(nx - o.x, nz - o.z);
+            if (nd < need && nd < Math.hypot(b.x - o.x, b.z - o.z)) { blocked = true; break; }
+          }
+          if (blocked) {
+            m.v = 0;
+            m.stuck += dt;
+            if (m.stuck > 1.2) { m.stuck = 0; m.path = []; m.rest = 0.2; }
+          } else {
+            m.stuck = 0;
+            b.x = nx; b.z = nz;
+            if (key === 'sloth') g.rotation.y += _angDiff(g.rotation.y, Math.atan2(dx, dz)) * Math.min(1, dt * 0.15);
+          }
+        }
+      }
+    }
+    if (!SINS_SWARM.active && !isSinsFrenzy) { g.position.x = b.x; g.position.z = b.z; }
+  }
+}
+
+// 狂宴編舞會撲出去、會變大：把位移截在牆前、把放大限制在放得下的大小
+function clampSinsFrenzy() {
+  for (const key in sinCreatures) {
+    const g = sinCreatures[key].group, b = g.userData.basePos, r = SINS_MOVE[key].r;
+    const dx = g.position.x - b.x, dz = g.position.z - b.z, n = Math.ceil(Math.hypot(dx, dz) / 0.15);
+    for (let i = 1; i <= n; i++) {
+      if (sinsClear(b.x + dx * i / n, b.z + dz * i / n) < r) {
+        g.position.x = b.x + dx * (i - 1) / n;
+        g.position.z = b.z + dz * (i - 1) / n;
+        break;
+      }
+    }
+    const maxS = Math.max(1, sinsClear(g.position.x, g.position.z) / r);
+    g.scale.set(Math.min(g.scale.x, maxS), g.scale.y, Math.min(g.scale.z, maxS));
+  }
+}
+
+// ---- 鏡頭：點一隻就跟著牠走；被房子擋住就換一個看得到的角度 ----
+const _sinCamV = new THREE.Vector3();
+let sinsCamBlockT = 0, sinsCamBusy = 0;
+function sinsSightClear(tx, tz, cx, cz) {
+  for (let i = 1; i <= 24; i++) {
+    const x = tx + (cx - tx) * i / 24, z = tz + (cz - tz) * i / 24;
+    for (const o of sinsObstacles) {
+      if (o.tall && Math.abs(x - o.x) < o.hw + 0.4 && Math.abs(z - o.z) < o.hd + 0.4) return false;
+    }
+  }
+  return true;
+}
+// 從 off（相對位置）開始往兩邊轉，找第一個看得到的角度；都看不到就拉近
+function sinsPickView(target, off) {
+  const R = Math.hypot(off.x, off.z), a0 = Math.atan2(off.x, off.z);
+  for (const k of [1, 0.75, 0.55]) {
+    for (let i = 0; i < 24; i++) {
+      const a = a0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI / 12;
+      const x = Math.sin(a) * R * k, z = Math.cos(a) * R * k;
+      if (sinsSightClear(target.x, target.z, target.x + x, target.z + z)) return _sinCamV.set(x, off.y, z);
+    }
+  }
+  return _sinCamV.copy(off).multiplyScalar(0.5);
+}
+function sinsFocusCam(key) {
+  const data = SINS_DATA[key], g = sinCreatures[key].group, m = g.userData.roam, b = g.userData.basePos;
+  const tgt = new THREE.Vector3(b.x, data.targetPos.y, b.z);
+  const off = new THREE.Vector3(data.cameraPos.x - data.targetPos.x, data.cameraPos.y - data.targetPos.y, data.cameraPos.z - data.targetPos.z);
+  const pos = sinsPickView(tgt, off).clone().add(tgt);
+  m.camPos.copy(b);
+  sinsCamBusy = 0.9;
+  new TWEEN.Tween(camera.position).to({ x: pos.x, y: pos.y, z: pos.z }, 850).easing(TWEEN.Easing.Cubic.Out).start();
+  new TWEEN.Tween(controls.target).to({ x: tgt.x, y: tgt.y, z: tgt.z }, 850).easing(TWEEN.Easing.Cubic.Out).start();
+}
+function updateSinsCamera(dt) {
+  const c = sinCreatures[currentSelectedSin];
+  if (!c || isSinsActionRunning) return;
+  const b = c.group.userData.basePos, m = c.group.userData.roam;
+  if (sinsCamBusy > 0) { sinsCamBusy -= dt; return; }   // 轉場中：到位後下面會補上這段時間的位移
+  const dx = b.x - m.camPos.x, dz = b.z - m.camPos.z;
+  m.camPos.copy(b);
+  camera.position.x += dx; camera.position.z += dz;
+  controls.target.x += dx; controls.target.z += dz;
+  const t = controls.target;
+  sinsCamBlockT = sinsSightClear(t.x, t.z, camera.position.x, camera.position.z) ? 0 : sinsCamBlockT + dt;
+  if (sinsCamBlockT > 0.4) {
+    sinsCamBlockT = 0;
+    const off = camera.position.clone().sub(t);
+    const pos = sinsPickView(t, off).clone().add(t);
+    sinsCamBusy = 0.9;
+    new TWEEN.Tween(camera.position).to({ x: pos.x, y: pos.y, z: pos.z }, 850).easing(TWEEN.Easing.Cubic.InOut).start();
+  }
+}
+
+// ---- 場景零件合併：同材質的不動零件併成一個大網格（畫面一樣，繪製次數大減）----
+function mergeStaticMeshes(root) {
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const groups = new Map();
+  root.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh || Array.isArray(o.material) || o.material.transparent || !o.visible) return;
+    if (!o.geometry.attributes.uv || !o.geometry.attributes.normal) return;
+    const key = o.material.uuid + (o.castShadow ? 'c' : '') + (o.receiveShadow ? 'r' : '');
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(o);
+  });
+  const mat = new THREE.Matrix4(), v = new THREE.Vector3(), nm = new THREE.Matrix3();
+  groups.forEach((list) => {
+    if (list.length < 2) return;
+    const parts = list.map((o) => (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry));
+    const total = parts.reduce((s, g) => s + g.attributes.position.count, 0);
+    const P = new Float32Array(total * 3), N = new Float32Array(total * 3), U = new Float32Array(total * 2);
+    let k = 0;
+    parts.forEach((g, i) => {
+      mat.multiplyMatrices(inv, list[i].matrixWorld);
+      nm.getNormalMatrix(mat);
+      const pa = g.attributes.position, na = g.attributes.normal, ua = g.attributes.uv;
+      for (let j = 0; j < pa.count; j++, k++) {
+        v.fromBufferAttribute(pa, j).applyMatrix4(mat).toArray(P, k * 3);
+        v.fromBufferAttribute(na, j).applyMatrix3(nm).normalize().toArray(N, k * 3);
+        U[k * 2] = ua.getX(j); U[k * 2 + 1] = ua.getY(j);
+      }
+    });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(P, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(U, 2));
+    const merged = new THREE.Mesh(geo, list[0].material);
+    merged.castShadow = list[0].castShadow;
+    merged.receiveShadow = list[0].receiveShadow;
+    list.forEach((o) => { o.parent.remove(o); o.geometry.dispose(); });
+    root.add(merged);
+  });
+}
+
 function buildSinsColony() {
   sinsGroup = new THREE.Group();
   scene.add(sinsGroup);
@@ -8316,8 +8677,8 @@ function buildSinsColony() {
   // 1. 傲慢 (Pride) - 頂部支配之冕 (0, 7.5, 0)：群落最高點，遠離下方怠慢
   {
     const grp = new THREE.Group();
-    grp.position.set(0, 10.2, -10);
-    grp.userData = { sinKey: 'pride', basePos: new THREE.Vector3(0, 10.2, -10) };
+    grp.position.set(0, 11.4, -10);
+    grp.userData = { sinKey: 'pride', basePos: new THREE.Vector3(0, 11.4, -10) };
 
     // 帝王配色：核心帝王紫燦光（呼吸脈動）＋ 王金冠環／拱弧 ＋ 鑽白八星 ＋ 頂珠紅寶石
     const gemMat = createPrideGlowMaterial({ color: 0xfff2c8, emissive: 0xffd36b, intensity: 0.9, roughness: 0.08, metalness: 0.2 });   // 玻璃內的傲慢核心（呼吸脈動由它驅動）
@@ -9408,7 +9769,9 @@ function selectSin(sinKey, moveCamera = true) {
     chip.classList.toggle('active', chip.dataset.sin === sinKey);
   });
 
-  if (moveCamera && data.cameraPos && data.targetPos) {
+  if (moveCamera && sinCreatures[sinKey]) {
+    sinsFocusCam(sinKey);   // 牠會走動：鏡頭飛到牠現在的位置並跟著
+  } else if (moveCamera && data.cameraPos && data.targetPos) {
     new TWEEN.Tween(camera.position)
       .to(data.cameraPos, 850)
       .easing(TWEEN.Easing.Cubic.Out)
@@ -9605,7 +9968,15 @@ const SWARM_CENTER = { x: 0, z: 1.5 };
 const SWARM_RING_R = 2.6;
 const SWARM_Y = 16.5;
 const SWARM_SPIN_SPEED = 1.5;   // rad/s，約 4.2 秒一圈
-const SWARM_RISE_T = 1.6, SWARM_HOLD_T = 2.6, SWARM_RETURN_T = 1.7;
+const SWARM_RISE_T = 2.8, SWARM_HOLD_T = 2.6, SWARM_RETURN_T = 2.8;
+const SWARM_OVER_Y = 24;   // 越過屋頂的高度（最高的屋頂水塔約 21）
+// u：0＝地面原位、1＝環上。先直升過屋頂 → 橫移 → 降到環的高度，所以不穿房子
+function swarmPath(grp, base, ring, u) {
+  const h = easeInOutCubic(Math.max(0, Math.min(1, (u - 0.4) / 0.4)));
+  const y = u < 0.4 ? base.y + (SWARM_OVER_Y - base.y) * easeInOutCubic(u / 0.4)
+    : u < 0.8 ? SWARM_OVER_Y : SWARM_OVER_Y + (ring.y - SWARM_OVER_Y) * easeInOutCubic((u - 0.8) / 0.2);
+  grp.position.set(base.x + (ring.x - base.x) * h, y, base.z + (ring.z - base.z) * h);
+}
 const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
 const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
@@ -9629,13 +10000,11 @@ function updateSinsSwarm(frameDelta, elapsedTime) {
     };
     const base = grp.userData.basePos;
     if (s.phase === 'rise') {
-      const p = easeOutCubic(Math.min(s.t / SWARM_RISE_T, 1));
-      grp.position.set(base.x + (ring.x - base.x) * p, base.y + (ring.y - base.y) * p, base.z + (ring.z - base.z) * p);
+      swarmPath(grp, base, ring, Math.min(s.t / SWARM_RISE_T, 1));
     } else if (s.phase === 'orbit') {
       grp.position.set(ring.x, ring.y, ring.z);
     } else {
-      const p = easeInOutCubic(Math.min(s.t / SWARM_RETURN_T, 1));
-      grp.position.set(ring.x + (base.x - ring.x) * p, ring.y + (base.y - ring.y) * p, ring.z + (base.z - ring.z) * p);
+      swarmPath(grp, base, ring, 1 - Math.min(s.t / SWARM_RETURN_T, 1));
     }
   });
 
@@ -9675,7 +10044,7 @@ function triggerSinsSwarm() {
   setTimeout(() => {
     new TWEEN.Tween(controls.target).to({ y: 3.2 }, 900).easing(TWEEN.Easing.Cubic.InOut).start();
     new TWEEN.Tween(camera.position).to({ y: camStart }, 900).easing(TWEEN.Easing.Cubic.InOut).start();
-  }, 6100);
+  }, 8400);
 }
 function triggerSinsBalance() {
   const stateText = document.getElementById('sin-state-text');
@@ -9708,7 +10077,7 @@ function setupMouseEvents() {
     mouse.x = -9999;
     mouse.y = -9999;
     if (currentSpecies === 'shame') {
-      onShameHoverLeave();
+      shameAgents.forEach((a) => { a.hovered = false; });
     }
   });
 
@@ -9731,62 +10100,494 @@ function setupMouseEvents() {
 
 function checkShameHover() {
   raycaster.setFromCamera(mouse, camera);
-  const intersects = raycaster.intersectObject(hitboxMesh);
-
-  if (intersects.length > 0) {
-    if (!isHovered) onShameHoverEnter();
-  } else {
-    if (isHovered) onShameHoverLeave();
-  }
-}
-
-// 緊縮護核的牆邊落點：競技場環牆內緣安全半徑內隨機一角（柱墩內面約 R=20.1，
-// 球半徑約 1.4，落點 16.2 再加顫抖也不會碰進牆裡）
-function pickShameHuddleTarget() {
-  const a = Math.random() * Math.PI * 2;
-  const r = 16.2;
-  shameHuddleTarget = new THREE.Vector3(Math.cos(a) * r, SHAME_HOVER_Y, Math.sin(a) * r);
+  const hits = raycaster.intersectObjects(shameAgents.map((a) => a.hit), false);
+  const over = hits.length ? hits[0].object.userData.shameAgent : null;
+  shameAgents.forEach((a) => {
+    a.hovered = a === over;
+    if (a.hovered && a.state !== 'burst' && !a.flushed) shameBurst(a, 'mouse');
+  });
 }
 
 // 直立柱頭與斷柱（球心 y 約 3.6，柱頂 3.2＋柱頭方板，垂直範圍會交疊，必須避開）
 const SHAME_COLUMN_OBSTACLES = [
   { x: 6.5, z: 4.5 }, { x: -7.5, z: 2.8 }, { x: -3.5, z: -8.5 }, { x: 8.2, z: -4.0 },
 ];
-const SHAME_COLUMN_MARGIN = 2.35; // 柱半徑 0.55＋球半徑（縮小後約 1.3，未縮小約 2.1）＋餘量
+const SHAME_COLUMN_MARGIN = 1.85; // 柱半徑＋球半徑＋餘量
 
-// 任何 XZ 移動之後都跑一次：柱心到球心若低於安全距，直接推出去（保證不穿模）
-function resolveShameColumns() {
+// 任何移動之後都跑一次：不穿柱子、不穿牆；回傳「有沒有撞到」
+function shameResolve(p) {
+  let bumped = false;
   for (const o of SHAME_COLUMN_OBSTACLES) {
-    const dx = shameGroup.position.x - o.x;
-    const dz = shameGroup.position.z - o.z;
-    const d = Math.hypot(dx, dz);
-    if (d < SHAME_COLUMN_MARGIN && d > 0.001) {
-      const push = SHAME_COLUMN_MARGIN - d;
-      shameGroup.position.x += (dx / d) * push;
-      shameGroup.position.z += (dz / d) * push;
+    const m = o.m || SHAME_COLUMN_MARGIN;
+    const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz);
+    if (d < m && d > 0.001) {
+      p.x = o.x + dx / d * m;
+      p.z = o.z + dz / d * m;
+      bumped = true;
+    }
+  }
+  const e = Math.hypot(p.x / SHAME_ARENA_A, p.z / SHAME_ARENA_B);   // 競技場是橢圓
+  if (e > 1) { p.x /= e; p.z /= e; bumped = true; }
+  return bumped;
+}
+
+// ---- 自毀解體。cause：'object' 被樹葉／殘骸碰到、'creature' 遇到同類、'mouse' 滑鼠、'button' 指令 ----
+function shameBurst(a, cause) {
+  a.state = 'burst';
+  a.cause = cause;
+  a.stateT = cause === 'button' ? 2.6 : 1.8;
+  a.fTarget = 1;
+  a.speed = 0;
+  a.huddleTarget = null;
+  if (cause === 'object' || cause === 'creature') a.stim += 1;   // 累積刺激
+}
+
+// 外界刺激的入口：泛紅中、剛受過驚（緩衝期）、正在解體／重組時不重複觸發
+function shameCanStartle(a) {
+  return !a.flushed && a.immuneT <= 0 && (a.state === 'roam' || a.state === 'huddle') && a.f < 0.2;
+}
+
+function shameStartHuddle(a) {
+  a.state = 'huddle';
+  a.stateT = SHAME_HUDDLE_TIME + Math.random() * 3;
+  a.fTarget = 0;
+  a.immuneT = SHAME_IMMUNE;
+  // 躲到離自己最近的牆邊
+  const p = a.group.position, ang = Math.atan2(p.z / SHAME_ARENA_B, p.x / SHAME_ARENA_A) + (Math.random() - 0.5) * 0.5;
+  a.huddleTarget = new THREE.Vector3(Math.cos(ang) * SHAME_ARENA_A * 0.98, SHAME_HOVER_Y, Math.sin(ang) * SHAME_ARENA_B * 0.98);
+}
+
+function shameSetRoam(a) {
+  a.state = 'roam';
+  a.fTarget = 0;
+  a.huddleTarget = null;
+  a.immuneT = SHAME_IMMUNE;
+  a.mode = 'freeze';
+  a.modeT = 0.5 + Math.random() * 0.8;
+}
+
+function shameSetFlush(a, on, secs) {
+  if (on) {
+    a.state = 'flush';
+    a.flushT = secs;
+    a.fTarget = 0;
+    a.huddleTarget = null;
+    a.mode = 'freeze';
+    a.modeT = 0.4;
+  } else {
+    a.stim = 0;
+    shameSetRoam(a);
+  }
+  a.flushed = on;
+  const tw = (mat, c) => new TWEEN.Tween(mat.color).to(c, 400).start();
+  tw(a.inkMat, on ? { r: 0.92, g: 0.03, b: 0.04 } : { r: 0.769, g: 0.118, b: 0.29 });   // 泛紅＝正紅
+  [a.faceMat, a.accentMat].forEach((m) => tw(m, on ? { r: 0.62, g: 0.04, b: 0.04 } : { r: 0.078, g: 0.063, b: 0.055 }));
+}
+
+// 受驚狂奔：往 ang 方向逃
+function shameBolt(a, ang) {
+  a.mode = 'bolt';
+  a.modeT = 0.8 + Math.random() * 1.1;
+  a.heading = ang;
+  a.zigT = 0.15 + Math.random() * 0.25;
+}
+
+// ---- 移動：像受驚逃跑的動物（僵住張望 → 之字形狂奔 → 小碎步 → 又僵住）----
+function shameMoveRoam(a, t, dt) {
+  const p = a.group.position;
+  a.modeT -= dt;
+  if (a.modeT <= 0) {
+    const r = Math.random();
+    if (a.mode === 'freeze') {
+      // 下一個逃跑方向：隨機，太靠邊就往場中央偏
+      const e = Math.hypot(p.x / SHAME_ARENA_A, p.z / SHAME_ARENA_B);
+      let ang = Math.random() * Math.PI * 2;
+      if (e > 0.75) ang = Math.atan2(-p.x, -p.z) + (Math.random() - 0.5) * 2.2;
+      if (r < 0.7) shameBolt(a, ang);
+      else { a.mode = 'scurry'; a.modeT = 1 + Math.random() * 1.4; a.heading = ang; }
+    } else if (a.mode === 'bolt' && r < 0.45) {
+      a.mode = 'scurry'; a.modeT = 0.7 + Math.random();
+    } else {
+      a.mode = 'freeze'; a.modeT = 0.25 + Math.random() * 1.0;
+    }
+  }
+  const want = a.mode === 'bolt' ? 9.0 : a.mode === 'scurry' ? 2.4 * (0.4 + 0.6 * Math.max(0, Math.sin(t * 13 + a.id))) : 0;
+  a.speed += (want - a.speed) * Math.min(1, dt * (a.mode === 'bolt' ? 9 : 6));   // 起跑猛、煞車也快
+  if (a.mode === 'bolt') {
+    a.zigT -= dt;
+    if (a.zigT <= 0) {   // 急轉彎
+      a.zigT = 0.2 + Math.random() * 0.3;
+      a.heading += (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random() * 0.8);
+    }
+  }
+  p.x += Math.sin(a.heading) * a.speed * dt;
+  p.z += Math.cos(a.heading) * a.speed * dt;
+}
+
+function shameMoveFlush(a, t, dt) {
+  const p = a.group.position;
+  a.modeT -= dt;
+  if (a.modeT <= 0) {
+    if (a.mode === 'bolt') { a.mode = 'freeze'; a.modeT = 0.3 + Math.random() * 0.8; }
+    else { a.mode = 'bolt'; a.modeT = 0.55 + Math.random() * 0.5; a.heading = Math.atan2(-p.x, -p.z) + (Math.random() - 0.5) * 4.5; }
+  }
+  a.speed = a.mode === 'bolt' ? 13.5 : 0;
+  p.x += Math.sin(a.heading) * a.speed * dt + Math.sin(t * 34 + a.id) * 0.013;
+  p.z += Math.cos(a.heading) * a.speed * dt + Math.cos(t * 29 + a.id) * 0.013;
+}
+
+// ---- 緊縮護核：有人看＝鬼祟小碎步；沒人看＝迅速貼牆，到了就縮著發抖 ----
+function shameMoveHuddle(a, t, dt, mouseDist) {
+  const p = a.group.position, tgt = a.huddleTarget;
+  const watched = mouseDist < 4.5;
+  const cycle = watched ? 1.15 : 0.5;
+  a.tiptoe += dt;
+  const dx = tgt.x - p.x, dz = tgt.z - p.z, d = Math.hypot(dx, dz);
+  if (d > 0.3 && (a.tiptoe % cycle) / cycle < (watched ? 0.35 : 0.7)) {
+    const step = Math.min(d, (watched ? 0.55 : 9.5) * dt);
+    p.x += dx / d * step;
+    p.z += dz / d * step;
+  }
+  p.x += Math.sin(t * 17 + a.id) * 0.008;
+  p.z += Math.cos(t * 15 + a.id) * 0.008;
+}
+
+const _shamePlane = new THREE.Plane(), _shameHitPt = new THREE.Vector3(), _shameCamDir = new THREE.Vector3();
+// 滑鼠在「穿過這隻、面向鏡頭的平面」上的距離；結果點放在 _shameHitPt
+function shameMouseDist(a) {
+  if (mouse.x < -900) return Infinity;
+  raycaster.setFromCamera(mouse, camera);
+  camera.getWorldDirection(_shameCamDir);
+  _shamePlane.setFromNormalAndCoplanarPoint(_shameCamDir, a.group.position);
+  return raycaster.ray.intersectPlane(_shamePlane, _shameHitPt) ? a.group.position.distanceTo(_shameHitPt) : Infinity;
+}
+
+// ---- 兩隻相遇：每次相遇、每一隻各有 20% 機率嚇到自毀，其餘轉身就逃 ----
+function shameEncounters() {
+  for (let i = 0; i < shameAgents.length; i++) {
+    for (let j = i + 1; j < shameAgents.length; j++) {
+      const A = shameAgents[i], B = shameAgents[j], key = i + '-' + j;
+      const pa = A.group.position, pb = B.group.position;
+      const dx = pb.x - pa.x, dz = pb.z - pa.z, d = Math.hypot(dx, dz) || 0.001;
+      if (d < SHAME_MEET_DIST && !shameMet[key]) {
+        shameMet[key] = true;       // 同一次相遇只判定一次，要先分開才算下一次
+        [[A, -1], [B, 1]].forEach(([a, sgn]) => {
+          if (!shameCanStartle(a)) return;
+          if (Math.random() < SHAME_SCARE_CHANCE) shameBurst(a, 'creature');
+          else if (a.state === 'roam') shameBolt(a, Math.atan2(dx * sgn, dz * sgn) + (Math.random() - 0.5) * 0.9);
+        });
+      } else if (d > SHAME_MEET_DIST * 1.5) shameMet[key] = false;
+      if (d < 2.2) {   // 不要疊在一起
+        const push = (2.2 - d) / 2;
+        pa.x -= dx / d * push; pa.z -= dz / d * push;
+        pb.x += dx / d * push; pb.z += dz / d * push;
+      }
     }
   }
 }
 
-function onShameHoverEnter() {
-  isHovered = true;
-  targetShameFactor = 1.0;
+// -------------------------------------------------------------
+// 羞恥環境的掉落物：飄搖的樹葉＋建築殘骸
+// -------------------------------------------------------------
+const SHAME_LEAVES = 80, SHAME_STONES = 36;
+const _hazObj = new THREE.Object3D();
+let shameLeafMesh, shameStoneMesh, shameDust, shameCollapseT = 2.5, shameDustNext = 0;
+const shameLeaves = [], shameStones = [], shameDustBits = [];
 
-  shameStateText.innerText = "被碰到了！極度羞恥，塗鴉筆劃炸開四散！";
-  shameStateText.classList.add('ashamed');
+function shameResetLeaf(l, anyHeight) {
+  const ang = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * 30;
+  l.x = Math.cos(ang) * r; l.z = Math.sin(ang) * r * 0.85;
+  l.y = anyHeight ? Math.random() * 15 : 13 + Math.random() * 4;
+  l.vy = 0.6 + Math.random() * 0.7;
+  l.ph = Math.random() * 6.28; l.sw = 0.8 + Math.random() * 1.2; l.sp = 1 + Math.random() * 2;
+  l.size = 0.55 + Math.random() * 0.65;
+  l.rest = 0; l.kx = 0; l.kz = 0;
 }
 
-function onShameHoverLeave() {
-  isHovered = false;
-  targetShameFactor = 0.0;
+function buildShameHazards() {
+  // 樹葉：尖橢圓薄片
+  const sh = new THREE.Shape();
+  sh.moveTo(0, -0.3);
+  sh.quadraticCurveTo(0.22, -0.02, 0, 0.34);
+  sh.quadraticCurveTo(-0.22, -0.02, 0, -0.3);
+  shameLeafMesh = new THREE.InstancedMesh(new THREE.ShapeGeometry(sh, 4),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, side: THREE.DoubleSide }), SHAME_LEAVES);
+  const cols = [0xb8742a, 0xc99a3b, 0x8a5a2b, 0x7d8a3f, 0xa8552c].map((c) => new THREE.Color(c));
+  for (let i = 0; i < SHAME_LEAVES; i++) {
+    const l = {}; shameResetLeaf(l, true); shameLeaves.push(l);
+    shameLeafMesh.setColorAt(i, pickOne(cols));
+  }
+  // 殘骸：石灰華碎塊與磚塊
+  shameStoneMesh = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }), SHAME_STONES);
+  const sc = [0xd3c7a9, 0xbfb292, 0xa99b7c, 0x9c6248].map((c) => new THREE.Color(c));
+  for (let i = 0; i < SHAME_STONES; i++) {
+    shameStones.push({ on: false, hit: false, p: new THREE.Vector3(), v: new THREE.Vector3(), rot: new THREE.Euler(), spin: new THREE.Vector3(), s: 0, sx: 1, sy: 1, delay: 0, rest: 0, fade: 1 });
+    shameStoneMesh.setColorAt(i, pickOne(sc));
+  }
+  // 揚塵
+  const n = 90, g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3).fill(-999), 3));
+  for (let i = 0; i < n; i++) shameDustBits.push({ life: 0, v: new THREE.Vector3() });
+  shameDust = new THREE.Points(g, new THREE.PointsMaterial({
+    color: 0xd8cbb0, size: 1.1, map: createRadialGlowTexture('216,203,176'), transparent: true, opacity: 0.4, depthWrite: false,
+  }));
+  [shameLeafMesh, shameStoneMesh, shameDust].forEach((m) => { m.frustumCulled = false; shameEnvGroup.add(m); });
+  shameLeafMesh.castShadow = true;
+  shameStoneMesh.castShadow = shameStoneMesh.receiveShadow = true;
+}
 
-  shameStateText.innerText = "視線移開... 安全了，小心翼翼重新組合";
-  shameStateText.classList.remove('ashamed');
+function shamePuff(x, y, z, count) {
+  const pos = shameDust.geometry.attributes.position;
+  for (let i = 0; i < count; i++) {
+    const k = shameDustNext++ % shameDustBits.length, b = shameDustBits[k];
+    b.life = 1.2 + Math.random() * 0.8;
+    b.v.set((Math.random() - 0.5) * 2.2, 0.3 + Math.random() * 0.9, (Math.random() - 0.5) * 2.2);
+    pos.setXYZ(k, x, y, z);
+  }
+}
+
+// 一處牆體崩解：一小群石塊從看台上方碎裂、往場內墜落
+function shameCollapse() {
+  const ang = Math.random() * Math.PI * 2;
+  const ox = Math.cos(ang) * 21, oz = Math.sin(ang) * 17.3, oy = 9 + Math.random() * 4;
+  let n = 5 + Math.floor(Math.random() * 4);
+  shamePuff(ox, oy, oz, 8);
+  for (const s of shameStones) {
+    if (s.on || n <= 0) continue;
+    n--;
+    s.on = true; s.rest = 0; s.fade = 1; s.hit = false;
+    s.delay = Math.random() * 0.7;
+    s.s = 0.22 + Math.random() * 0.42; s.sx = 0.8 + Math.random() * 0.6; s.sy = 0.6 + Math.random() * 0.5;
+    s.p.set(ox + (Math.random() - 0.5) * 2, oy + (Math.random() - 0.5) * 1.5, oz + (Math.random() - 0.5) * 2);
+    const a2 = ang + Math.PI + (Math.random() - 0.5) * 0.8, sp = 3 + Math.random() * 8;
+    s.v.set(Math.cos(a2) * sp, Math.random() * 1.5, Math.sin(a2) * sp);
+    s.spin.set((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8);
+  }
+}
+
+// 這個物件有沒有碰到哪一隻（只算看得到的那團塗鴉球）
+function shameTouch(x, y, z, r) {
+  for (const a of shameAgents) {
+    const p = a.group.position, R = 2.0 * SHAME_SCALE * (1 - 0.38 * a.huddleF) + r;
+    const dx = p.x - x, dy = p.y - y, dz = p.z - z;
+    if (dx * dx + dy * dy + dz * dz < R * R) return a;
+  }
+  return null;
+}
+
+function updateShameHazards(t, dt) {
+  // 樹葉：陣風＋左右飄搖
+  const gust = 0.7 + 0.9 * Math.max(0, Math.sin(t * 0.37) * Math.sin(t * 0.83 + 1));
+  for (let i = 0; i < SHAME_LEAVES; i++) {
+    const l = shameLeaves[i];
+    if (l.y > 0.06) {
+      l.x += (gust * 0.9 + Math.sin(t * l.sp + l.ph) * l.sw + l.kx) * dt;
+      l.z += (gust * 0.35 + Math.cos(t * l.sp * 0.8 + l.ph) * l.sw * 0.8 + l.kz) * dt;
+      l.y -= l.vy * (0.75 + 0.5 * Math.sin(t * l.sp * 2 + l.ph)) * dt;
+      l.kx *= 1 - 1.5 * dt; l.kz *= 1 - 1.5 * dt;
+      const a = shameTouch(l.x, l.y, l.z, 0.12);
+      if (a && shameCanStartle(a)) {
+        shameBurst(a, 'object');
+        const dx = l.x - a.group.position.x, dz = l.z - a.group.position.z, d = Math.hypot(dx, dz) || 1;
+        l.kx = dx / d * 4; l.kz = dz / d * 4;   // 葉子被炸開的塗鴉彈走
+      }
+    } else if ((l.rest += dt) > 5) shameResetLeaf(l, false);
+    if (Math.abs(l.x) > 36 || Math.abs(l.z) > 32) shameResetLeaf(l, false);
+    const flying = l.y > 0.06;
+    _hazObj.position.set(l.x, Math.max(0.05, l.y), l.z);
+    if (flying) _hazObj.rotation.set(Math.sin(t * l.sp + l.ph) * 1.2, t * l.sp * 0.6 + l.ph, Math.cos(t * l.sp * 1.3 + l.ph) * 1.1);
+    else _hazObj.rotation.set(-Math.PI / 2, 0, l.ph);
+    _hazObj.scale.setScalar(l.size * (flying ? 1 : Math.max(0.01, 1 - Math.max(0, l.rest - 4))));
+    _hazObj.updateMatrix();
+    shameLeafMesh.setMatrixAt(i, _hazObj.matrix);
+  }
+  shameLeafMesh.instanceMatrix.needsUpdate = true;
+
+  // 建築殘骸
+  shameCollapseT -= dt;
+  if (shameCollapseT <= 0) { shameCollapseT = 3 + Math.random() * 4; shameCollapse(); }
+  for (let i = 0; i < SHAME_STONES; i++) {
+    const s = shameStones[i];
+    if (s.on) {
+      if (s.delay > 0) s.delay -= dt;
+      else if (s.rest <= 0) {
+        s.v.y -= 11 * dt;
+        s.p.addScaledVector(s.v, dt);
+        s.rot.x += s.spin.x * dt; s.rot.y += s.spin.y * dt; s.rot.z += s.spin.z * dt;
+        const a = s.hit ? null : shameTouch(s.p.x, s.p.y, s.p.z, s.s);
+        if (a) {
+          s.hit = true;
+          if (shameCanStartle(a)) shameBurst(a, 'object');
+          s.v.x *= -0.4; s.v.z *= -0.4;     // 砸到後彈開
+        }
+        if (s.p.y < s.s * 0.6) {
+          s.p.y = s.s * 0.6;
+          if (s.v.y < -2) { shamePuff(s.p.x, 0.2, s.p.z, 3); s.v.y *= -0.28; s.v.x *= 0.5; s.v.z *= 0.5; s.spin.multiplyScalar(0.5); }
+          else s.rest = 0.001;
+        }
+      } else {
+        s.rest += dt;
+        if (s.rest > 6) { s.fade -= dt; if (s.fade <= 0) s.on = false; }   // 在地上躺一陣子後縮小消失
+      }
+    }
+    _hazObj.position.copy(s.p); _hazObj.rotation.copy(s.rot);
+    if (s.on) _hazObj.scale.set(s.s * s.sx, s.s * s.sy, s.s).multiplyScalar(Math.max(0.01, s.fade));
+    else _hazObj.scale.setScalar(0.0001);
+    _hazObj.updateMatrix();
+    shameStoneMesh.setMatrixAt(i, _hazObj.matrix);
+  }
+  shameStoneMesh.instanceMatrix.needsUpdate = true;
+
+  const pos = shameDust.geometry.attributes.position;
+  shameDustBits.forEach((b, i) => {
+    if (b.life <= 0) return;
+    b.life -= dt;
+    if (b.life <= 0) pos.setXYZ(i, 0, -999, 0);
+    else pos.setXYZ(i, pos.getX(i) + b.v.x * dt, pos.getY(i) + b.v.y * dt, pos.getZ(i) + b.v.z * dt);
+  });
+  pos.needsUpdate = true;
+}
+
+// ---- 每隻的狀態機 ----
+function updateShameAgent(a, t, dt) {
+  a.immuneT -= dt;
+  a.stim = Math.max(0, a.stim - dt * SHAME_STIM_DECAY);
+  const md = shameMouseDist(a);
+  // 滑鼠太近也會嚇跑（原本就有的膽小反應）
+  if (a.state === 'roam' && md < 2.8 && a.mode !== 'bolt') {
+    const p = a.group.position;
+    shameBolt(a, Math.atan2(p.x - _shameHitPt.x, p.z - _shameHitPt.z));
+  }
+
+  if (a.state === 'burst') {
+    a.stateT -= dt;
+    if (a.cause === 'mouse' && a.hovered) a.stateT = Math.max(a.stateT, 0.3);   // 滑鼠沒移開就不敢合回去
+    if (a.stateT <= 0) {
+      if (a.stim >= SHAME_FLUSH_AT) shameSetFlush(a, true, SHAME_FLUSH_TIME + Math.random() * 4);   // 受夠了 → 泛紅
+      else if (a.cause === 'object') shameStartHuddle(a);                                           // 被東西碰到 → 緊縮護核
+      else shameSetRoam(a);
+    }
+  } else if (a.state === 'roam') {
+    if (a.f < 0.25) shameMoveRoam(a, t, dt);   // 重組得差不多才敢動
+  } else if (a.state === 'huddle') {
+    a.stateT -= dt;
+    if (a.f < 0.3) shameMoveHuddle(a, t, dt, md);
+    if (a.stateT <= 0) shameSetRoam(a);
+  } else if (a.state === 'flush') {
+    a.flushT -= dt;
+    if (a.f < 0.3) shameMoveFlush(a, t, dt);
+    if (a.flushT <= 0) shameSetFlush(a, false);
+  }
+  const p = a.group.position;
+  if (shameResolve(p) && (a.mode === 'bolt' || a.mode === 'scurry')) a.heading = Math.atan2(-p.x, -p.z) + (Math.random() - 0.5) * 2;   // 撞牆轉向
+  p.y += (SHAME_HOVER_Y + Math.sin(t * 1.6 + a.id * 1.3) * 0.12 - p.y) * Math.min(1, dt * 3);
+}
+
+// ---- 每隻的外觀動畫 ----
+function animateShameAgent(a, t, dt) {
+  const k = a.fTarget > a.f ? 0.18 : 0.055;
+  a.f += (a.fTarget - a.f) * (1 - Math.pow(1 - k, dt * 60));   // 與更新率無關，60fps 時跟原本一樣
+  a.huddleF += ((a.state === 'huddle' ? 1 : 0) - a.huddleF) * Math.min(1, dt * 4.5);
+  a.group.scale.setScalar(SHAME_SCALE * (1 - 0.38 * a.huddleF));
+  a.hit.scale.setScalar(1 + a.f * 1.7);
+
+  const f = a.f;
+  const grpScale = 1 - 0.66 * f * f * (3 - 2 * f);   // 每團塗鴉邊散邊縮成小鬼頭
+  const faceT = Math.max(0, Math.min(1, (f - 0.3) / 0.55)), faceEase = faceT * faceT * (3 - 2 * faceT);
+  const turnT = Math.max(0, Math.min(1, (f - 0.35) / 0.5)), turnEase = turnT * turnT * (3 - 2 * turnT);
+  if (turnEase > 0) a.group.getWorldQuaternion(shameGroupInvQuat).invert();
+
+  a.scribbles.forEach((scribble) => {
+    const ud = scribble.userData;
+    shamePosTmp.lerpVectors(ud.closedPos, ud.scatterPos, f);
+    if (f > 0.05) {
+      const jitter = Math.sin(t * 30 + ud.jitterSeed) * 0.09 * f;
+      shamePosTmp.x += jitter;
+      shamePosTmp.y += jitter;
+    }
+    scribble.position.copy(shamePosTmp);
+
+    // 旋轉三段：收合 → 炸開翻滾 → 最後轉成正臉面向鏡頭
+    shameQuatA.setFromEuler(ud.baseRot);
+    shameQuatB.setFromEuler(ud.scatterRot);
+    shameQuatA.slerp(shameQuatB, f);
+    if (turnEase > 0) {
+      shameQuatTilt.setFromEuler(ud.faceTilt);
+      shameQuatFace.copy(shameGroupInvQuat).multiply(camera.quaternion).multiply(shameQuatTilt);
+      shameQuatA.slerp(shameQuatFace, turnEase);
+    }
+    scribble.quaternion.copy(shameQuatA);
+    scribble.scale.setScalar(grpScale);
+    ud.face.visible = faceEase > 0.02;
+    if (ud.face.visible) ud.face.scale.setScalar(faceEase * ud.faceScale);
+    updateScribbleDraw(scribble, dt);
+  });
+
+  const pos = a.particles.geometry.attributes.position;
+  for (let i = 0; i < a.vels.length; i++) {
+    const v = a.vels[i], r = v.baseR + f * 5.0;
+    v.theta += v.speed;
+    pos.setXYZ(i, r * Math.cos(v.theta), pos.getY(i) + Math.sin(t * 2 + i) * 0.01, r * Math.sin(v.theta));
+  }
+  pos.needsUpdate = true;
+  a.group.rotation.y += 0.18 * dt;
+}
+
+function updateShamePopulation(t, dt) {
+  updateShameHazards(t, dt);
+  shameAgents.forEach((a) => updateShameAgent(a, t, dt));
+  shameEncounters();
+  shameAgents.forEach((a) => { shameResolve(a.group.position); animateShameAgent(a, t, dt); });
+  shameHudT -= dt;
+  if (shameHudT <= 0) { shameHudT = 0.4; refreshShameHud(); }
+}
+
+function refreshShameHud() {
+  const c = (s) => shameAgents.filter((a) => a.state === s).length;
+  const parts = [`族群 ${shameAgents.length} 隻`];
+  if (c('roam')) parts.push(`逃竄 ${c('roam')}`);
+  if (c('burst')) parts.push(`解體 ${c('burst')}`);
+  if (c('huddle')) parts.push(`護核 ${c('huddle')}`);
+  if (c('flush')) parts.push(`泛紅 ${c('flush')}`);
+  shameStateText.innerText = parts.join('・');
+  shameStateText.classList.toggle('ashamed', c('burst') + c('flush') > 0);
+}
+
+// 全景鏡頭：五隻都在畫面裡
+function shameOverviewCam() {
+  new TWEEN.Tween(camera.position).to({ x: 0, y: 15, z: 24 }, 900).easing(TWEEN.Easing.Cubic.Out).start();
+  new TWEEN.Tween(controls.target).to({ x: 0, y: 2, z: -1 }, 900).easing(TWEEN.Easing.Cubic.Out).start();
 }
 
 // -------------------------------------------------------------
 // 5. 三大物種切換與介面動態化
 // -------------------------------------------------------------
+// 白天光影（愛：天空、太陽、霧、曝光、點光）
+function applyLoveDaylight() {
+  const ambientLight = scene.getObjectByName('ambientLight');
+  const sunLight = scene.getObjectByName('sunLight');
+  const hemiLight = scene.getObjectByName('hemiLight');
+  const mainLight = scene.getObjectByName('mainLight');
+  const backLight = scene.getObjectByName('backLight');
+  // 大白天：白色的大太陽（見 LOVE_SUN_DIR）。曝光壓低、環境光／天光減弱，陽光變成主角 →
+  // 受光處亮、背光處暗，影子與反光才明顯；同時避免整個畫面一片亮到刺眼
+  if (loveSkyDome) loveSkyDome.visible = true;
+  scene.background = new THREE.Color(0xbdd8ec);
+  scene.fog = new THREE.FogExp2(0xbcd6e9, 0.008);   // 霧色＝天空地平線色
+  renderer.toneMappingExposure = 0.9;
+  if (ambientLight) { ambientLight.color.setHex(0xdde8f6); ambientLight.intensity = 0.3; }
+  if (sunLight) {
+    sunLight.color.setHex(0xfff4e2); sunLight.intensity = 2.3;
+    sunLight.position.copy(LOVE_SUN_DIR).multiplyScalar(70);   // 光從太陽圓盤的方向來 → 影子往鏡頭這邊拉長
+    sunLight.shadow.radius = 1.6;                               // 邊緣有一點柔，但輪廓清楚
+    sunLight.shadow.camera.updateProjectionMatrix();
+  }
+  if (hemiLight) { hemiLight.color.setHex(0x9fc4ee); hemiLight.groundColor.setHex(0xa9a38a); hemiLight.intensity = 0.36; }
+  if (mainLight) mainLight.color.setHex(0xf59e0b);
+  if (backLight) backLight.color.setHex(0xec4899);
+}
+
 function setSpecies(species) {
   currentSpecies = species;
   // 生物叫聲：愛（溫和鳩鳴＋水滴）與虛無（人聲＋大水）各自只在自己在場時才叫
@@ -9812,7 +10613,7 @@ function setSpecies(species) {
 
   // 隱藏全部
   loveAgents.forEach((a) => { if (a.group) a.group.visible = false; });
-  shameGroup.visible = false;
+  shameAgents.forEach((a) => { a.group.visible = false; });
   voidGroup.visible = false;
   if (sinsGroup) sinsGroup.visible = false;
   if (loveEnvGroup) loveEnvGroup.visible = false;
@@ -9851,20 +10652,7 @@ function setSpecies(species) {
     loveAgents.forEach((a) => { if (a.group) a.group.visible = true; });
     if (loveEnvGroup) loveEnvGroup.visible = true;
 
-    // 大白天：白色的大太陽（見 LOVE_SUN_DIR）。曝光壓低、環境光／天光減弱，陽光變成主角 →
-    // 受光處亮、背光處暗，影子與反光才明顯；同時避免整個畫面一片亮到刺眼
-    if (loveSkyDome) loveSkyDome.visible = true;
-    scene.background = new THREE.Color(0xbdd8ec);
-    scene.fog = new THREE.FogExp2(0xbcd6e9, 0.008);   // 霧色＝天空地平線色
-    renderer.toneMappingExposure = 0.9;
-    if (ambientLight) { ambientLight.color.setHex(0xdde8f6); ambientLight.intensity = 0.3; }
-    if (sunLight) {
-      sunLight.color.setHex(0xfff4e2); sunLight.intensity = 2.3;
-      sunLight.position.copy(LOVE_SUN_DIR).multiplyScalar(70);   // 光從太陽圓盤的方向來 → 影子往鏡頭這邊拉長
-      sunLight.shadow.radius = 1.6;                               // 邊緣有一點柔，但輪廓清楚
-      sunLight.shadow.camera.updateProjectionMatrix();
-    }
-    if (hemiLight) { hemiLight.color.setHex(0x9fc4ee); hemiLight.groundColor.setHex(0xa9a38a); hemiLight.intensity = 0.36; }
+    applyLoveDaylight();
 
     // 多隻愛：一進來是全景（沒有選任何一隻），點一隻才放大跟隨
     controls.autoRotate = false;
@@ -9893,7 +10681,7 @@ function setSpecies(species) {
 
     loveRefreshHud(true); // 全景：先藏起指令按鈕，能量欄改顯示族群狀況
   } else if (species === 'shame') {
-    shameGroup.visible = true;
+    shameAgents.forEach((a) => { a.group.visible = true; a.hovered = false; });
     if (shameEnvGroup) shameEnvGroup.visible = true;
 
     // 陰天白日：灰米色霧天，亮度刻意壓得比「愛」低一階
@@ -9922,10 +10710,10 @@ function setSpecies(species) {
     if (mainLight) { mainLight.color.setHex(0xf43f5e); mainLight.intensity = 1.1; }
     if (backLight) { backLight.color.setHex(0xa855f7); backLight.intensity = 0.6; }
 
-    // 本體懸浮在 y≈3.6，注視點也抬高，散開的鬼臉才不會被畫面上緣裁掉
-    new TWEEN.Tween(controls.target).to({ x: 0, y: 3.0, z: 0 }, 800).easing(TWEEN.Easing.Cubic.Out).start();
-
-    onShameHoverLeave();
+    controls.autoRotate = false;
+    controls.maxDistance = 60;
+    shameOverviewCam();
+    refreshShameHud();
   } else if (species === 'void') {
     voidGroup.visible = true;
     tabVoid.classList.add('active', 'void-theme');
@@ -9956,7 +10744,8 @@ function setSpecies(species) {
 
     // Zaun 底城：化技綠霧霾＋昏暗月光（The Gray 的綠色版）
     scene.background = new THREE.Color(0x0c1210);
-    scene.fog = new THREE.FogExp2(0x0e1713, 0.03);
+    scene.fog = new THREE.FogExp2(0x0e1713, 0.011);   // 俯瞰時外圈也看得到，霧調淡
+    controls.maxDistance = 85;
     if (ambientLight) { ambientLight.color.setHex(0x243328); ambientLight.intensity = 0.9; }
     if (sunLight) { sunLight.color.setHex(0x99aa88); sunLight.intensity = 0.35; }
     if (hemiLight) hemiLight.intensity = 0.25;
@@ -10004,49 +10793,20 @@ function setupUI() {
   document.getElementById('btn-love-burnout').addEventListener('click', onSelectedLove(triggerLoveBurnout));
 
   // [羞恥 按鈕]
+  // 指令對五隻一起生效
   document.getElementById('btn-shame-disperse').addEventListener('click', () => {
-    shameHuddle = false;
-    shameHuddleTarget = null;
-    targetShameFactor = 1.0;
-    isHovered = true;
-    onShameHoverEnter();
+    shameAgents.forEach((a) => { if (a.flushed) shameSetFlush(a, false); shameBurst(a, 'button'); });
+    refreshShameHud();
   });
-
   document.getElementById('btn-shame-reassemble').addEventListener('click', () => {
-    targetShameFactor = 0.0;
-    isHovered = false;
-    onShameHoverLeave();
-    shameHuddle = true;
-    pickShameHuddleTarget();
+    shameAgents.forEach((a) => { if (a.flushed) shameSetFlush(a, false); shameStartHuddle(a); });
+    refreshShameHud();
   });
-
   document.getElementById('btn-shame-flush').addEventListener('click', () => {
-    isFlushed = !isFlushed;
-    if (isFlushed) {
-      // 泛紅失控：取消緊縮護核的膽小貼牆，改成隨機暴衝
-      shameHuddle = false;
-      shameHuddleTarget = null;
-      shameDash.mode = 'rest';
-      shameDash.timer = 0.4;
-    }
-    shameStateText.innerText = isFlushed ? "情緒激烈泛紅中！" : "情緒逐漸平復...";
-    shameScribbles.forEach(s => {
-      new TWEEN.Tween(s.userData.inkMesh.material.color)
-        // 泛紅 = 正紅色（原本是酒紅，現在按要求改成亮正紅）
-        .to(isFlushed ? { r: 0.92, g: 0.03, b: 0.04 } : { r: 0.769, g: 0.118, b: 0.29 }, 400)
-        .start();
-    });
-    // 鬼臉五官與周圍記號也跟著泛紅（深一點的正紅，維持與主體的層次）
-    if (shameFaceMat) {
-      new TWEEN.Tween(shameFaceMat.color)
-        .to(isFlushed ? { r: 0.62, g: 0.04, b: 0.04 } : { r: 0.078, g: 0.063, b: 0.055 }, 400)
-        .start();
-    }
-    if (shameAccentMat) {
-      new TWEEN.Tween(shameAccentMat.color)
-        .to(isFlushed ? { r: 0.62, g: 0.04, b: 0.04 } : { r: 0.078, g: 0.063, b: 0.055 }, 400)
-        .start();
-    }
+    // 有任何一隻在泛紅 → 全部平復；否則全部泛紅（手動的不會自己退，要再按一次）
+    const on = !shameAgents.some((a) => a.flushed);
+    shameAgents.forEach((a) => { if (on || a.flushed) shameSetFlush(a, on, Infinity); });
+    refreshShameHud();
   });
 
   // [虛無 按鈕]
@@ -10092,10 +10852,11 @@ function setupUI() {
       loveCamFrom.copy(camera.position);
       loveCamFromT.copy(controls.target);
       loveCamBlend = 0;
+    } else if (currentSpecies === 'shame') {
+      shameOverviewCam();
     } else {
       new TWEEN.Tween(camera.position).to({ x: 0, y: 2.5, z: 15 }, 800).easing(TWEEN.Easing.Cubic.Out).start();
-      const tgtY = currentSpecies === 'shame' ? 3.0 : 0;
-      new TWEEN.Tween(controls.target).to({ x: 0, y: tgtY, z: 0 }, 800).easing(TWEEN.Easing.Cubic.Out).start();
+      new TWEEN.Tween(controls.target).to({ x: 0, y: 0, z: 0 }, 800).easing(TWEEN.Easing.Cubic.Out).start();
     }
   });
 }
@@ -10287,179 +11048,7 @@ function animate() {
     loveUse(loveSelected || loveAgents.find((a) => !a.dead) || null);
     updateLoveCamera(frameDelta);
   } else if (currentSpecies === 'shame') {
-    // 【羞恥】解體因子內插
-    const lerpSpeed = targetShameFactor > shameDisassembleFactor ? 0.18 : 0.055;
-    shameDisassembleFactor += (targetShameFactor - shameDisassembleFactor) * lerpSpeed;
-
-    // 鼠標靠近 → 默默逃離（對著面向鏡頭、穿過本體的平面算距離）
-    if (isFlushed) {
-      // —— 情緒泛紅：失控暴衝（不吃鼠標逃跑、不飄回家），起衝刺 → 休息 → 再衝刺 ——
-      shameDash.timer -= frameDelta;
-      if (shameDash.mode === 'rest') {
-        if (shameDash.timer <= 0) {
-          const a = Math.random() * Math.PI * 2;
-          const r = 3 + Math.random() * 12; // 落點 r≤15，遠離環牆不穿模
-          shameDash.target.set(Math.cos(a) * r, SHAME_HOVER_Y, Math.sin(a) * r);
-          shameDash.mode = 'dash';
-          shameDash.timer = 0.55 + Math.random() * 0.3;
-        }
-      } else {
-        const dx = shameDash.target.x - shameGroup.position.x;
-        const dz = shameDash.target.z - shameGroup.position.z;
-        const d = Math.hypot(dx, dz);
-        if (d < 0.9 || shameDash.timer <= 0) {
-          shameDash.mode = 'rest';
-          shameDash.timer = 0.55 + Math.random() * 1.5;
-        } else {
-          shameGroup.position.x += (dx / d) * 13.5 * frameDelta;
-          shameGroup.position.z += (dz / d) * 13.5 * frameDelta;
-          // 衝刺時整團高頻顫抖
-          shameGroup.position.x += Math.sin(elapsedTime * 34) * 0.013;
-          shameGroup.position.z += Math.cos(elapsedTime * 29) * 0.013;
-        }
-      }
-    } else if (shameHuddleTarget) {
-      // —— 緊縮護核：先緩慢鬼祟地小步移動；一旦發現沒人在看（鼠標遠離），迅速貼牆 ——
-      // 鼠標到本體的平面距離（沒有鼠標＝沒人注意，直接衝刺貼牆）
-      let mouseDist = Infinity;
-      if (mouse.x > -900) {
-        raycaster.setFromCamera(mouse, camera);
-        const camDir = new THREE.Vector3();
-        camera.getWorldDirection(camDir);
-        const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camDir, shameGroup.position);
-        const hitPoint = new THREE.Vector3();
-        if (raycaster.ray.intersectPlane(plane, hitPoint)) {
-          mouseDist = shameGroup.position.distanceTo(hitPoint);
-        }
-      }
-      const watched = mouseDist < 4.5;        // 有人正在看牠！
-      const cycleLen = watched ? 1.15 : 0.5;  // 週期間隔：有人看＝漫長鬼祟節奏，沒人看＝短促衝刺節奏
-      const moveFrac = watched ? 0.35 : 0.7;  // 週期內「在移動」的比例（其餘時間僵住發抖）
-      shameTiptoe.t += frameDelta;
-      const cyc = (shameTiptoe.t % cycleLen) / cycleLen;
-
-      const dx = shameHuddleTarget.x - shameGroup.position.x;
-      const dz = shameHuddleTarget.z - shameGroup.position.z;
-      const distToWall = Math.hypot(dx, dz);
-      if (distToWall > 0.3 && cyc < moveFrac) {
-        const speed = watched ? 0.55 : 9.5;   // 有人看＝鬼祟小碎步；沒人看＝迅速移至牆邊
-        shameGroup.position.x += (dx / distToWall) * speed * frameDelta;
-        shameGroup.position.z += (dz / distToWall) * speed * frameDelta;
-      } else if (watched) {
-        // 有人看的僵住時刻：定住裝沒事＋高頻顫抖
-        shameGroup.position.x += Math.sin(elapsedTime * 22) * 0.006;
-        shameGroup.position.z += Math.cos(elapsedTime * 19) * 0.006;
-      }
-      // 兩個節奏都帶微顫抖，像一直很緊張
-      shameGroup.position.x += Math.sin(elapsedTime * 17) * 0.006;
-      shameGroup.position.z += Math.cos(elapsedTime * 15) * 0.006;
-    } else {
-      if (mouse.x > -900) {
-        raycaster.setFromCamera(mouse, camera);
-        const camDir = new THREE.Vector3();
-        camera.getWorldDirection(camDir);
-        const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camDir, shameGroup.position);
-        const hitPoint = new THREE.Vector3();
-        if (raycaster.ray.intersectPlane(plane, hitPoint)) {
-          const away = shameGroup.position.clone().sub(hitPoint);
-          const dist = away.length();
-          const fleeRadius = 2.8;
-          if (dist < fleeRadius && dist > 0.001) {
-            away.normalize();
-            shameFleeVel.addScaledVector(away, (1 - dist / fleeRadius) * 6 * frameDelta);
-          }
-        }
-      }
-      shameFleeVel.multiplyScalar(Math.max(0, 1 - 2.2 * frameDelta)); // 阻尼
-      shameGroup.position.addScaledVector(shameFleeVel, frameDelta);
-      // 慢慢飄回家：只對 XZ 拉回原點
-      const homePull = Math.max(0, 1 - 0.22 * frameDelta);
-      shameGroup.position.x *= homePull;
-      shameGroup.position.z *= homePull;
-    }
-    // Y 懸浮＋輕微浮沉（所有模式共用）
-    const hoverTargetY = SHAME_HOVER_Y + Math.sin(elapsedTime * 1.6) * 0.12;
-    shameGroup.position.y += (hoverTargetY - shameGroup.position.y) * 0.05;
-    // XZ 硬夾制：競技場環牆內緣安全半徑，任何模式都不能穿模
-    const distXZ = Math.sqrt(shameGroup.position.x ** 2 + shameGroup.position.z ** 2);
-    if (distXZ > 16.4) {
-      const s = 16.4 / distXZ;
-      shameGroup.position.x *= s;
-      shameGroup.position.z *= s;
-    }
-    // 直立柱頭排除：推開任何進入安全距的位置（任何移動模式都適用）
-    resolveShameColumns();
-
-    // 碰撞球跟著本體跑：滑鼠真的碰到塗鴉團才會觸發瓦解
-    // 散開後鬼臉飄得更遠，碰撞球跟著長大，才不會一散開就判定「沒碰到」又自己合回去
-    hitboxMesh.position.copy(shameGroup.position);
-    hitboxMesh.scale.setScalar((1 + shameDisassembleFactor * 1.7) * (1 - 0.38 * shameHuddleFactor));
-
-    // —— 緊縮護核：縮小＋內層塗鴉變密（沒有任何實心球核）——
-    const huddleGoal = shameHuddle ? 1 : 0;
-    shameHuddleFactor += (huddleGoal - shameHuddleFactor) * Math.min(1, frameDelta * 4.5);
-    shameGroup.scale.setScalar(1 - 0.38 * shameHuddleFactor);
-
-    const f = shameDisassembleFactor;
-    const eFull = f * f * (3 - 2 * f);                 // 散開緩動
-    const grpScale = 1 - 0.66 * eFull;                 // 每團塗鴉邊散邊縮成小鬼頭
-    const faceT = Math.max(0, Math.min(1, (f - 0.3) / 0.55));
-    const faceEase = faceT * faceT * (3 - 2 * faceT);  // 五官浮現
-    const turnT = Math.max(0, Math.min(1, (f - 0.35) / 0.5));
-    const turnEase = turnT * turnT * (3 - 2 * turnT);  // 轉向鏡頭
-
-    if (turnEase > 0) shameGroup.getWorldQuaternion(shameGroupInvQuat).invert();
-
-    shameScribbles.forEach((scribble) => {
-      const ud = scribble.userData;
-
-      shamePosTmp.lerpVectors(ud.closedPos, ud.scatterPos, f);
-      if (f > 0.05) {
-        const jitter = Math.sin(elapsedTime * 30 + ud.jitterSeed) * 0.09 * f;
-        shamePosTmp.x += jitter;
-        shamePosTmp.y += jitter;
-      }
-      scribble.position.copy(shamePosTmp);
-
-      // 旋轉三段：收合 → 炸開翻滾 → 最後轉成正臉面向鏡頭
-      shameEulerTmp.copy(ud.baseRot);
-      shameQuatA.setFromEuler(shameEulerTmp);
-      shameEulerTmp.copy(ud.scatterRot);
-      shameQuatB.setFromEuler(shameEulerTmp);
-      shameQuatA.slerp(shameQuatB, f);
-      if (turnEase > 0) {
-        shameQuatTilt.setFromEuler(ud.faceTilt);
-        shameQuatFace.copy(shameGroupInvQuat).multiply(camera.quaternion).multiply(shameQuatTilt);
-        shameQuatA.slerp(shameQuatFace, turnEase);
-      }
-      scribble.quaternion.copy(shameQuatA);
-
-      // 散開的同時整團縮小、五官長出來 → 變成一只只塗鴉鬼臉
-      scribble.scale.setScalar(grpScale);
-      if (ud.face) {
-        ud.face.visible = faceEase > 0.02;
-        if (ud.face.visible) ud.face.scale.setScalar(faceEase * ud.faceScale);
-      }
-
-      updateScribbleDraw(scribble, frameDelta);
-    });
-
-    if (shameParticles) {
-      const positions = shameParticles.geometry.attributes.position.array;
-      const vels = shameParticles.userData.vels;
-
-      for (let i = 0; i < vels.length; i++) {
-        vels[i].theta += vels[i].speed;
-        const currentR = vels[i].baseR + shameDisassembleFactor * 5.0;
-        positions[i * 3] = currentR * Math.cos(vels[i].theta);
-        positions[i * 3 + 2] = currentR * Math.sin(vels[i].theta);
-        positions[i * 3 + 1] += Math.sin(elapsedTime * 2 + i) * 0.01;
-      }
-      shameParticles.geometry.attributes.position.needsUpdate = true;
-      shameParticles.rotation.y += 0.002;
-    }
-
-    shameGroup.rotation.y += 0.003;
+    updateShamePopulation(elapsedTime, frameDelta);   // 【羞恥】族群
 
   } else if (currentSpecies === 'void') {
     // 【虛無】呼吸與幾何運動
@@ -10508,6 +11097,8 @@ function animate() {
     updateVoidTesseract(elapsedTime);
   } else if (currentSpecies === 'sins') {
     // 【七大罪群居生態】群體與個別生命體運動
+    updateSinsRoam(frameDelta);
+    updateSinsCamera(frameDelta);
     const swarmLock = updateSinsSwarm(frameDelta, elapsedTime);
     const frenzyMult = isSinsFrenzy ? 2.8 : 1.0;
     const uFrenzyVal = frenzyMult - 1.0;
@@ -10702,7 +11293,7 @@ function animate() {
     }
 
     // 罪孽狂宴：七隻各自的 5 秒編舞（蓋在上面各自的常態動作之上）
-    if (isSinsFrenzy) applySinsFrenzyChoreo();
+    if (isSinsFrenzy) { applySinsFrenzyChoreo(); clampSinsFrenzy(); }
 
     // 共生連線：弧管微光呼吸 + 光點沿曲線流動
     sinWebTubes.forEach((tube) => {

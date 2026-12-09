@@ -896,3 +896,8 @@ html, body {
   .hud-footer { left: 12px; right: 12px; transform: none; bottom: 12px; }
   .controls-hint { gap: 10px; }
 }
+
+/* H 鍵：隱藏／顯示整個介面（淡出，不擋滑鼠，3D 畫面照常可以拖曳點選） */
+#ui-overlay { transition: opacity 0.25s ease; }
+body.ui-hidden #ui-overlay { opacity: 0; pointer-events: none; }
+body.ui-hidden #ui-overlay > * { pointer-events: none; }
