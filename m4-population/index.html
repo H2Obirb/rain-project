@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Noto+Sans+TC:wght@400;500;700;900&family=Press+Start+2P&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="liquid-glass.css"> <!-- 【實驗】液態玻璃 UI，只在 body.ui-glass 時生效 -->
+  <link rel="stylesheet" href="liquid-glass.css"> <!-- 液態玻璃 UI（固定開啟） -->
   <!-- Three.js & OrbitControls & Tween.js -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -342,11 +342,10 @@
       </div>
       <button id="btn-sound" class="secondary-btn">聲音：關</button>
       <button id="btn-reset-cam" class="secondary-btn">重置視角</button>
-      <button id="btn-ui-style" class="secondary-btn">介面：玻璃</button>
     </footer>
   </div>
 
-  <!-- 【實驗】液態玻璃 UI：折射用的 SVG 濾鏡（只有 Chromium 的 backdrop-filter 吃得到 url()） -->
+  <!-- 液態玻璃 UI：折射用的 SVG 濾鏡（只有 Chromium 的 backdrop-filter 吃得到 url()） -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <filter id="lg-refract" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
       <feTurbulence type="fractalNoise" baseFrequency="0.006 0.009" numOctaves="2" seed="7" result="noise" />
@@ -355,25 +354,10 @@
     </filter>
   </svg>
   <script>
-    // 【實驗】介面風格切換：玻璃 ⇄ 像素（記在瀏覽器裡，下次打開維持上次的選擇）
-    (function () {
-      var KEY = 'rain-ui-style';
-      var style = 'glass';
-      try { style = localStorage.getItem(KEY) || 'glass'; } catch (e) {}
-      var btn = document.getElementById('btn-ui-style');
-      function apply(s) {
-        document.body.classList.toggle('ui-glass', s === 'glass');
-        // 折射只在 Chromium 開（其他瀏覽器 url() 濾鏡會讓整個模糊失效）
-        document.body.classList.toggle('lg-refract', s === 'glass' && !!window.chrome);
-        btn.innerText = s === 'glass' ? '介面：玻璃' : '介面：像素';
-      }
-      apply(style);
-      btn.addEventListener('click', function () {
-        style = style === 'glass' ? 'pixel' : 'glass';
-        try { localStorage.setItem(KEY, style); } catch (e) {}
-        apply(style);
-      });
-    })();
+    // 介面固定用玻璃（2026-12-16 拿掉玻璃⇄像素切換鍵）
+    document.body.classList.add('ui-glass');
+    // 折射只在 Chromium 開（其他瀏覽器 url() 濾鏡會讓整個模糊失效）
+    if (window.chrome) document.body.classList.add('lg-refract');
   </script>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
