@@ -11,7 +11,8 @@
     "fix-pending": "node tools/fix-tracker.js --pending",
     "fix-verify": "node tools/fix-tracker.js --verify-changed",
     "step-debug": "node tools/step-debug.js",
-    "skill-audit": "node tools/skill-audit.js"
+    "skill-audit": "node tools/skill-audit.js",
+    "scene-check": "node tools/scene-check.js"
   },
   "repository": {
     "type": "git",
