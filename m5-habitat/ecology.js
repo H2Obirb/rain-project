@@ -107,12 +107,13 @@ const Ecology = (function () {
   function log(msg) {
     history.push(Math.round(clock.getElapsedTime()) + 's ' + msg);
     if (history.length > 40) history.shift();
+    if (typeof LabUI !== 'undefined') LabUI.note(msg);   // 寫進紀錄紙的「觀察日誌」
     if (!logEl) return;
     const line = document.createElement('div');
     line.className = 'eco-log-line';
     line.textContent = msg;
     logEl.prepend(line);
-    while (logEl.children.length > 4) logEl.lastChild.remove();
+    while (logEl.children.length > 2) logEl.lastChild.remove();
     setTimeout(() => line.classList.add('fade'), 9000);
     setTimeout(() => line.remove(), 10500);
   }
@@ -902,7 +903,6 @@ const Ecology = (function () {
         for (const a of liveLoves()) {
           const p = a.group.position, dx = p.x - here.x, dz = p.z - here.z, d = Math.hypot(dx, dz);
           if (d > 0.01 && d < rr && Math.abs(p.y - (b.y || 1)) < 3) {
-            if (a === loveSelected) continue;   // 玩家操控中的那隻不推
             p.x += dx / d * (rr - d) * 0.5;
             p.z += dz / d * (rr - d) * 0.5;
           }
@@ -933,9 +933,7 @@ const Ecology = (function () {
   }
 
   function onSpecies(species) {
-    const world = species === 'love' || species === 'sins' || species === 'shame';   // 羞恥也在大地圖上了
-    if (logEl) logEl.style.display = world ? '' : 'none';
-    for (const key in st) if (st[key].beam) st[key].beam.visible = world && st[key].beam.visible;
+    if (logEl) logEl.style.display = species === 'void' ? 'none' : '';   // 虛無那裡要安靜：不跳鎮上的消息（日誌照記）
   }
 
   return { init, update, onSpecies, log, pathToCell, CFG, history, _state: st };

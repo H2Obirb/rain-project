@@ -78,12 +78,12 @@ const World = (function () {
         uSunDir: { value: new THREE.Vector3() }, uMoonDir: { value: new THREE.Vector3() },
         uSunRad: { value: LOVE_SUN_ANGULAR_RADIUS },
         uDay: { value: 1 }, uDusk: { value: 0 }, uNight: { value: 0 },
-        uHaze: { value: 0 }, uFogCol: { value: new THREE.Color() },
+        uHaze: { value: 0 }, uVoid: { value: 0 }, uFogCol: { value: new THREE.Color() },
       },
       vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: [
         'varying vec3 vDir; uniform vec3 uSunDir; uniform vec3 uMoonDir; uniform float uSunRad;',
-        'uniform float uDay; uniform float uDusk; uniform float uNight; uniform float uHaze; uniform vec3 uFogCol;',
+        'uniform float uDay; uniform float uDusk; uniform float uNight; uniform float uHaze; uniform float uVoid; uniform vec3 uFogCol;',
         'void main(){',
         '  vec3 d = normalize(vDir);',
         '  float h = clamp(d.y, 0.0, 1.0);',
@@ -112,6 +112,8 @@ const World = (function () {
         '  sky += vec3(0.85, 0.9, 1.0) * step(0.9965, star) * uNight * smoothstep(0.04, 0.3, h) * (1.0 - uHaze * 0.8);',
         // 區域霧霾（工業區）：越接近地平線越濃
         '  sky = mix(sky, uFogCol, uHaze * (1.0 - 0.45 * h));',
+        // 虛無上方：白天也沒有天空，只剩很淡的星星
+        '  sky = mix(sky, vec3(0.022, 0.014, 0.034) + vec3(0.5, 0.55, 0.8) * step(0.9965, star) * smoothstep(0.1, 0.5, h), uVoid);',
         '  gl_FragColor = vec4(sky, 1.0);',
         '}',
       ].join('\n'),
@@ -167,9 +169,11 @@ const World = (function () {
 
   // 底下一整片大地：住宅區外是草地，越靠近工業區越變成泥地；兩區的地面都蓋在它上面
   function buildBaseTerrain(G) {
-    const S = 640, N = 80;
+    // 城鎮外面一路長成草坡和山：高度與顏色問 nature.js，城鎮範圍內維持平的
+    const S = Nature.GRID.size, N = Nature.GRID.n;
     const geo = new THREE.PlaneGeometry(S, S, N, N);
     geo.rotateX(-Math.PI / 2);
+    geo.translate(Nature.GRID.x, 0, Nature.GRID.z);
     const pos = geo.attributes.position, col = new Float32Array(pos.count * 3);
     const grass = C(LOVE_GRASS), dirt = C(SINS_GROUND), sand = C(SAND_COLOR), c = new THREE.Color();
     const sz0 = SINS_ORIGIN.z - 20, sz1 = SINS_ORIGIN.z + 40;   // 工業區地面的範圍（世界 z 80~140）
@@ -182,8 +186,14 @@ const World = (function () {
       k = Math.min(1, Math.max(0, k + wob));
       // 競技場那頭：沙地外面也慢慢變成同色的沙土，沙地的邊才看不出來
       const dShame = Math.hypot(Math.max(0, SHAME_SAND.x0 - x, x - SHAME_SAND.x1), Math.max(0, SHAME_SAND.z0 - z, z - SHAME_SAND.z1));
-      const kh = Math.min(1, Math.max(0, 1 - THREE.MathUtils.smoothstep(dShame, 0, 30) + wob));
+      let kh = Math.min(1, Math.max(0, 1 - THREE.MathUtils.smoothstep(dShame, 0, 30) + wob));
+      // FIXED-036: 加了山、遠景的霧變薄之後，住宅區草地的外緣露出一條直線（草地直接接到泥地／沙地）
+      //   → 貼著住宅區的地方一律是同色的草，往外才慢慢變成泥和沙；工業區旁的青苔貼片兩側也淡掉
+      const dLove = Math.hypot(Math.max(0, Math.abs(x) - 80), Math.max(0, Math.abs(z) - 80));
+      k *= THREE.MathUtils.smoothstep(dLove, 0, 22);
+      kh *= THREE.MathUtils.smoothstep(dLove / (dLove + dShame + 0.01), 0, 0.6);
       c.copy(grass).lerp(dirt, k).lerp(sand, dShame === 0 ? 1 : kh * (1 - k)).multiplyScalar(0.94 + Math.random() * 0.08);
+      pos.setY(i, Nature.heightAt(x, z)); Nature.tint(c, x, z);
       col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
     }
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
@@ -197,7 +207,8 @@ const World = (function () {
     }
     geo.setIndex(keep);
     // 比各區的地面低一點，只在各區以外的地方露出來；畫的時候再往後推，遠看也不會跟上面的地面搶
-    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 }));
+    const m = new THREE.Mesh(geo, Nature.airy(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 })));
+    m.name = 'land';   // 要跟山一起用自己的霧，不跟別的零件合併
     m.position.y = -0.08;
     m.receiveShadow = true;
     G.add(m);
@@ -210,11 +221,14 @@ const World = (function () {
       const p = o.isMesh && o.geometry.parameters;
       if (p && p.width === 8 && p.height === 84 && Math.abs(o.position.x) < 0.5) street = o;
     });
-    if (!street) return;
+    if (!street) return null;
     // 北：從後街一路接到七大罪的巷口
     road(G, street, 46, SINS_ORIGIN.z - 16, 0x6f8a3c);
     // 西：住宅區的大街（z=0）往西延伸，直直通進競技場的缺口
     road(westward(G), street, -67, SHAME_ORIGIN.x + 20, 0x8a7c58);
+    // 東：同一條大街往另一頭出城，過橋之後進山（後半段在 nature.js）
+    road(westward(G), street, 67, 110, 0x6f8a3c);
+    return street.material;
   }
   // 往西的那一組東西：照 -Z 方向擺好，再整組轉到 -X
   function westward(G) { const g = new THREE.Group(); g.rotation.y = Math.PI / 2; G.add(g); return g; }
@@ -249,10 +263,10 @@ const World = (function () {
     const seamZ = SINS_ORIGIN.z - 20;   // 兩區地面的接縫（世界 z=80）
     // FIXED-034: 煤灰貼反了（最濃的一邊在住宅區那頭，v=1 其實朝 -Z），從競技場那條路看過去像一塊深色方形地毯 → 轉回來，兩側也淡掉
     const soot = featherSides(blotchTexture(1024, 256, SINS_GROUND, 2600, (v) => Math.pow(1 - v, 1.6)), 0.2);
-    G.add(decal(soot, 150, 34, 0, seamZ - 15, 0.006, 0));          // 住宅區這側：越靠近接縫越髒
-    const moss = blotchTexture(1024, 256, 0x7d9548, 2200, (v) => Math.pow(1 - v, 1.8));
+    G.add(decal(soot, 100, 34, 0, seamZ - 15, 0.006, 0));          // 住宅區這側：越靠近接縫越髒
+    const moss = featherSides(blotchTexture(1024, 256, 0x7d9548, 2200, (v) => Math.pow(1 - v, 1.8)), 0.15);
     G.add(decal(moss, 96, 30, 0, seamZ + 13, 0.009, 1));          // 工業區這側：越靠近接縫越多青苔
-    const grassBack = blotchTexture(1024, 256, LOVE_GRASS, 1400, (v) => Math.pow(1 - v, 2.2) * 0.9);
+    const grassBack = featherSides(blotchTexture(1024, 256, LOVE_GRASS, 1400, (v) => Math.pow(1 - v, 2.2) * 0.9), 0.15);
     G.add(decal(grassBack, 96, 20, 0, seamZ + 8, 0.011, 2));       // 草皮一路蔓延過接縫，把直線打散
   }
 
@@ -411,7 +425,19 @@ const World = (function () {
   }
 
   // ---------- 每幀：時間往前走 → 算出這一刻、這個位置的光線 ----------
-  let zoneW = 0, shameW = 0;
+  let zoneW = 0, shameW = 0, voidW = 0;
+  const DEEP = new THREE.Vector3(Nature.BASIN.x, Nature.BASIN.y + 12.8, Nature.BASIN.z);   // 虛無的位置
+  // 虛無身邊的光：原本獨立場景時的樣子（接近全黑，只有紫和青兩盞燈）
+  const VOID_MOOD = { fogC: C(0x060308), dens: 0.010, exp: 1.35, ambC: C(0x2a2036), amb: 1.2, hemiS: C(0x30304a), hemiG: C(0x08060c), hemi: 0.25, sunC: C(0x8f93c0), sun: 0.12, haze: 0 };
+  const VIOLET = C(0x7c3aed), CYAN = C(0x06b6d4), lp = new THREE.Vector3();
+  // 走到虛無那裡，四周全黑：鎮上的房子反正看不到 → 不畫（只關掉繪製，燈和生物照常，材質不用重算）
+  let townMeshes = null, townOn = true;
+  function showTown(on) {
+    if (on === townOn) return;
+    if (!townMeshes) { townMeshes = []; [loveEnvGroup, sinsEnvGroup, shameEnvGroup].forEach((g) => g.traverse((o) => { if (o.isMesh || o.isPoints || o.isLine || o.isSprite) townMeshes.push([o, o.layers.mask]); })); }
+    townOn = on;
+    townMeshes.forEach(([o, m]) => { o.layers.mask = on ? m : 0; });
+  }
   const snapT = new THREE.Vector3(), lf = new THREE.Vector3(), lr = new THREE.Vector3(), lu = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
   function update(dt) {
     if (!ready) return;
@@ -436,11 +462,20 @@ const World = (function () {
     zoneAt('shame', D, K, tmpH);
     mixInto(cur, tmpL, tmpS, zoneW);
     mixInto(cur, cur, tmpH, shameW);
+    // 深山：越靠近虛無越暗，不管白天晚上
+    const T0 = controls.target, dv = Math.hypot(T0.x - DEEP.x, T0.z - DEEP.z), far = camera.position.distanceTo(DEEP);
+    voidW += (1 - THREE.MathUtils.smoothstep(dv, 14, 150) - voidW) * Math.min(1, dt * 2.5);
+    mixInto(cur, cur, VOID_MOOD, voidW);
+    voidGroup.visible = far < 300;
+    voidMembrane.visible = far < 130;             // 這層膜會把整個畫面多畫一次，遠看只留線框
+    showTown(!(voidW > 0.96 && far < 120));
 
     // 霧＋背景
     if (!scene.fog || !scene.fog.isFogExp2) scene.fog = new THREE.FogExp2(0, 0.01);
     scene.fog.color.copy(cur.fogC);
-    scene.fog.density = cur.dens;
+    // 拉遠看整個城鎮時霧變薄（不然鎮上的霧比後面的山還濃）；靠近看生物時維持各區原本的濃度
+    //   工業區和競技場的霧霾是牠們的氣氛，只變薄一點點
+    scene.fog.density = cur.dens * (1 - 0.6 * (1 - 0.65 * cur.haze) * THREE.MathUtils.smoothstep(camera.position.distanceTo(controls.target), 25, 85) * (1 - voidW));
     if (scene.background && scene.background.isColor) scene.background.copy(cur.fogC);
     renderer.toneMappingExposure = cur.exp;
 
@@ -475,11 +510,17 @@ const World = (function () {
       main.position.set(controls.target.x + 8, 12, controls.target.z + 10);
       main.color.copy(AMBER).lerp(ROSE, shameW);
       main.intensity = 3.8 + (1.1 - 3.8) * shameW;
+      // 靠近虛無：兩盞燈移到牠身邊，變成紫色和青色
+      main.position.lerp(lp.set(DEEP.x + 8 * VOID_SCALE, DEEP.y + 12 * VOID_SCALE, DEEP.z + 10 * VOID_SCALE), voidW);
+      main.color.lerp(VIOLET, voidW); main.distance = 40 + (40 * VOID_SCALE - 40) * voidW;
+      main.intensity += voidFlashLight ? voidFlashLight.intensity * voidW : 0;   // 核心爆閃時整塊地跟著亮
     }
     if (back) {
       back.position.set(controls.target.x - 10, -6, controls.target.z - 8);
       back.color.copy(PINK).lerp(RED, zoneW).lerp(PURPLE, shameW);
       back.intensity = 3.2 + (0.6 - 3.2) * shameW;
+      back.position.lerp(lp.set(DEEP.x - 10 * VOID_SCALE, DEEP.y - 4 * VOID_SCALE, DEEP.z - 8 * VOID_SCALE), voidW);
+      back.color.lerp(CYAN, voidW); back.distance = 35 + (35 * VOID_SCALE - 35) * voidW;
     }
 
     if (loveSkyDome) {
@@ -488,11 +529,12 @@ const World = (function () {
         const u = skyMat.uniforms;
         u.uSunDir.value.copy(sunDir); u.uMoonDir.value.copy(moonDir);
         u.uDay.value = D; u.uDusk.value = K; u.uNight.value = N;
-        u.uHaze.value = cur.haze; u.uFogCol.value.copy(cur.fogC);
+        u.uHaze.value = cur.haze; u.uVoid.value = voidW; u.uFogCol.value.copy(cur.fogC);
       }
     }
     World.lampLevel = 0.12 + 0.88 * Math.min(1, N + K * 0.5);   // 工業區的化技燈：夜晚全亮、白天幾乎熄掉
     World.night = N;
+    Nature.update(dt, cur.haze);
   }
 
   function init() {
@@ -500,30 +542,19 @@ const World = (function () {
     G.name = 'worldSeam';
     scene.add(G);
     buildBaseTerrain(G);
-    extendStreet(G);
+    const street = extendStreet(G);
     buildSeamDecals(G);
     buildSeamProps(G);
     buildShameSeam(G);
     buildSky();
+    Nature.init(street);   // 山、樹林、河、出城的路（nature.js）
     World.group = G;
     ready = true;
   }
 
-  // 切到虛無（還是獨立場景）時：交界擺設藏起來、點光放回原位
-  function onSpecies(species) {
-    const world = species === 'love' || species === 'sins' || species === 'shame';
-    if (World.group) World.group.visible = world;
-    if (!world) {
-      const main = scene.getObjectByName('mainLight'), back = scene.getObjectByName('backLight');
-      if (main) main.position.set(8, 12, 10);
-      if (back) back.position.set(-10, -6, -8);
-      // 天空換回原本「愛」專用的樣子由 setSpecies 決定（羞恥／虛無本來就不顯示天空）
-    }
-  }
-
   return {
-    init, update, onSpecies,
-    lampLevel: 1, night: 0, group: null,
+    init, update,
+    lampLevel: 1, get deep() { return voidW; }, night: 0, group: null,
     get time() { return dayT; }, set time(v) { dayT = ((v % 1) + 1) % 1; },   // 測試用：World.time = 0.75 直接跳到午夜
   };
 })();

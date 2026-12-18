@@ -12,7 +12,7 @@
 //   - 信任越高，羞恥能忍受的距離越短（COMFORT：陌生 10.5 公尺 → 很熟 3.5 公尺），但永遠不會是 0
 //   - 每隻愛有自己的耐心 patience：有耐心就停在門口等；沒耐心就飛過去想抱
 //     抱散過羞恥的愛會變得比較小心；等久了，想抱的本性又會慢慢回來
-//   - 沒有計分、沒有成功失敗；使用者操控的愛也照同一套規則
+//   - 沒有計分、沒有成功失敗；使用者點選的愛也照同一套規則
 // 羞恥原本的規則（同類相遇 20% 自毀、緩衝、泛紅、護核）都沒有改。
 // 座標：愛用世界座標；羞恥用競技場區內座標（世界 = 區內 + SHAME_ORIGIN）
 // =============================================================
@@ -231,7 +231,7 @@ const Bond = (function () {
       if (Math.hypot(p.x - SHAME_ORIGIN.x, p.z - SHAME_ORIGIN.z) > 55 && !shameAgents.some((s) => s.trip)) continue;   // 有羞恥在外面走動時，城裡的愛也要看
       if (inSinsHome(p.x, p.z)) for (const k in sinCreatures) {                          // 在七大罪區裡不要和罪疊在一起（住宅區那邊由 ecology.js 處理）
         const b = sinCreatures[k].group.userData.basePos, dx = p.x - b.x - SINS_ORIGIN.x, dz = p.z - b.z - SINS_ORIGIN.z, d = Math.hypot(dx, dz) || 0.01, rr = SINS_MOVE[k].r + 1.6;
-        if (d < rr && Math.abs(p.y - b.y) < 3 && a !== loveSelected) { const q = (rr - d) * Math.min(1, dt * 6); p.x += dx / d * q; p.z += dz / d * q; }
+        if (d < rr && Math.abs(p.y - b.y) < 3) { const q = (rr - d) * Math.min(1, dt * 6); p.x += dx / d * q; p.z += dz / d * q; }
       }
       m.glow = a === loveCur ? isLoveAssimilating : a.assimilating;
       near.push(a);
@@ -269,7 +269,7 @@ const Bond = (function () {
         }
       } else if (d < R + CFG.NOTICE && m.v < 1 && !m.glow && s.state !== 'burst') {
         const focus = a.ai.visit && a.ai.visit.focus === s;                // 愛看著的那一隻感受最深
-        const t2 = Math.min(1, tr + dt / CFG.LEARN * (focus || a === loveSelected ? 1 : 0.35));
+        const t2 = Math.min(1, tr + dt / CFG.LEARN * (focus ? 1 : 0.35));
         s.trust[a.id] = t2;
         if (tr < 0.3 && t2 >= 0.3) note('t1' + s.id, 60, ['有一隻羞恥發抖得沒那麼厲害了，那隻愛一直停在原地', '羞恥偷看了那隻愛好幾次，沒有逃走']);
         if (tr < 0.7 && t2 >= 0.7) note('t2' + s.id, 60, ['羞恥讓那隻愛待在比較近的地方。換作別隻愛，牠早就逃了']);

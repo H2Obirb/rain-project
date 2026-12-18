@@ -6,22 +6,46 @@
 //   - 鏡頭可以在整張地圖上自由移動（右鍵拖曳、WASD、方向鍵），住宅區、七大罪區、競技場都到得了
 //   - 點任何一隻生物：飛到「牠現在所在的地方」跟著牠，面板換成牠的物種；不會先跳回牠的老家
 //   - 移動視角＝放開牠，停在原地自由看；只有點上方角色欄（或「重置視角」）才回到那個物種的基地
-// 虛無還是獨立場景，這裡不管牠。
+//   - 虛無在東邊深山裡（2026-12-18）：往東移到路的盡頭，或點牠、按左邊圖示都會飛過去
 // =============================================================
 const View = (function () {
-  const RANGE = { x0: -150, x1: 66, z0: -84, z1: 132, y0: 0, y1: 18 };   // 注視點可以到的範圍：整張地圖
+  const RANGE = { x0: -150, x1: 385, z0: -84, z1: 132, y0: 0, y1: 18 };   // 注視點可以到的範圍：整張地圖
   const FAR = 110;                       // 最遠可以拉多遠
-  const clamp = THREE.MathUtils.clamp;
+  const clamp = THREE.MathUtils.clamp, ss = THREE.MathUtils.smoothstep;
   let shameSel = null, grace = null;     // 跟著的羞恥；剛點到的那隻（游標離開之前先不算「碰到」）
   let fly = 0, from = new THREE.Vector3(), fromT = new THREE.Vector3(), off = new THREE.Vector3();
   const at = new THREE.Vector3();        // 羞恥會突然竄出去，鏡頭跟著「慢半拍」的位置，才不會晃
+  let tour = null, voidHit = null;       // 飛去深山的那段路；虛無的點選範圍
+  const deep = new THREE.Vector3(Nature.BASIN.x, Nature.BASIN.y + 5.8 * VOID_SCALE, Nature.BASIN.z);
   let busy = 0;                          // 鏡頭正在飛過去：這段時間先不吃鍵盤
   const fwd = new THREE.Vector3(), right = new THREE.Vector3(), move = new THREE.Vector3();
 
   const following = () => (currentSpecies === 'love' ? loveSelected : currentSpecies === 'shame' ? shameSel : currentSpecies === 'sins' ? sinCreatures[currentSelectedSin] : null) || null;
 
   // 還在飛的鏡頭動畫先停掉（不然新舊兩段會搶同一個鏡頭）
-  function stop() { TWEEN.getAll().forEach((t) => { if (t._object === camera.position || t._object === controls.target) TWEEN.remove(t); }); busy = 0; }
+  function stop() { TWEEN.getAll().forEach((t) => { if (t._object === camera.position || t._object === controls.target) TWEEN.remove(t); }); busy = 0;
+    if (!tour) return;
+    tour = null; controls.maxDistance = FAR;             // 飛到一半停下來：注視點拉回鏡頭前面，畫面才不會跳
+    const d = camera.position.distanceTo(controls.target);
+    if (d > 60) controls.target.lerp(camera.position, 1 - 60 / d);
+  }
+
+  // 飛到虛無那裡：先升高越過山，再降到空地上
+  function toVoid() {
+    stop();
+    tour = { k: 0, p: camera.position.clone(), t: controls.target.clone(), to: deep.clone().add(new THREE.Vector3(-29, 5, -20)), up: Math.min(70, camera.position.distanceTo(deep) * 0.25), ms: clamp(camera.position.distanceTo(deep) / 110, 0.9, 3.2) };
+    if (tour.up < 20) tour.up = 0;
+    controls.maxDistance = 9999;
+    busy = tour.ms;
+  }
+  function travel(dt) {
+    tour.k = Math.min(1, tour.k + dt / tour.ms);
+    const k = tour.k, e = k * k * (3 - 2 * k);
+    camera.position.lerpVectors(tour.p, tour.to, e); camera.position.y += Math.sin(Math.PI * e) * tour.up;
+    controls.target.lerpVectors(tour.t, deep, Math.min(1, e * 1.25));
+    camera.lookAt(controls.target);
+    if (k >= 1) { tour = null; controls.maxDistance = FAR; }
+  }
 
   // 放開正在跟的那隻，鏡頭停在原地
   function release() {
@@ -53,6 +77,7 @@ const View = (function () {
   function pick(kind, who) {
     stop();
     if (currentSpecies !== kind) setSpecies(kind, true);
+    if (kind === 'void') { toVoid(); return; }
     if (kind === 'love') selectLove(who);
     else if (kind === 'sins') { controls.maxDistance = FAR; selectSin(who, true); busy = 0.9; }
     else {
@@ -70,9 +95,9 @@ const View = (function () {
   }
 
   function pan(dt) {
-    const k = loveKeys, driving = currentSpecies === 'love' && loveSelected;   // 跟著愛的時候，WASD 是帶牠走
-    const dx = (k.arrowright || (!driving && k.d) ? 1 : 0) - (k.arrowleft || (!driving && k.a) ? 1 : 0);
-    const dz = (k.arrowup || (!driving && k.w) ? 1 : 0) - (k.arrowdown || (!driving && k.s) ? 1 : 0);
+    const k = loveKeys;
+    const dx = (k.arrowright || k.d ? 1 : 0) - (k.arrowleft || k.a ? 1 : 0);
+    const dz = (k.arrowup || k.w ? 1 : 0) - (k.arrowdown || k.s ? 1 : 0);
     if (!dx && !dz) return;
     if (following()) release(); else if (busy > 0) stop();
     loveCamBlend = 1;                     // 愛的鏡頭還在轉場：使用者說了算
@@ -89,6 +114,9 @@ const View = (function () {
     if (!inWorld()) return;
     if (busy > 0) busy -= dt;
     pan(dt);
+    if (tour) travel(dt);
+    // 在虛無身邊時鏡頭慢慢繞著牠轉；壓成紙片、或自己移開視角時就停
+    controls.autoRotate = currentSpecies === 'void' && !tour && !isVoidFlat && controls.target.distanceToSquared(deep) < 4;
     if (currentSpecies === 'shame' && shameSel) {
       const w = shameSel.group.getWorldPosition(move), px = at.x, py = at.y, pz = at.z;
       at.lerp(w, 1 - Math.exp(-4 * dt));
@@ -103,10 +131,14 @@ const View = (function () {
       }
     }
     // 不會跑出地圖，也不會鑽到地底下
-    const t = controls.target, x = clamp(t.x, RANGE.x0, RANGE.x1), y = clamp(t.y, RANGE.y0, RANGE.y1), z = clamp(t.z, RANGE.z0, RANGE.z1);
+    //   過了東邊的河就只剩山路那一帶可以走（一路到虛無的空地），注視點跟著山坡升高
+    const t = controls.target, x = clamp(t.x, RANGE.x0, RANGE.x1), e = ss(x, 120, 190);
+    const z = clamp(t.z, RANGE.z0 - 46 * e, RANGE.z1 - 120 * e), g = Math.max(0, Nature.heightAt(x, z)) * ss(x, 100, 140);
+    const y = tour ? t.y : clamp(t.y, RANGE.y0 + g, RANGE.y1 + g);
     camera.position.x += x - t.x; camera.position.y += y - t.y; camera.position.z += z - t.z;
     t.set(x, y, z);
-    if (camera.position.y < 0.6) camera.position.y = 0.6;
+    const floor = Math.max(0, Nature.heightAt(camera.position.x, camera.position.z));   // 拉到城外時不會鑽進山坡裡
+    if (camera.position.y < floor + 0.6 + Math.min(2, floor)) camera.position.y = floor + 0.6 + Math.min(2, floor);
   }
 
   // 切換物種時（setSpecies 呼叫）：stay＝鏡頭留在原地
@@ -123,12 +155,14 @@ const View = (function () {
 
   function init() {
     const dom = renderer.domElement, p = new THREE.Vector2();
+    voidHit = new THREE.Mesh(new THREE.SphereGeometry(4.5, 12, 8), new THREE.MeshBasicMaterial({ visible: false }));
+    scene.getObjectByName('voidHome').add(voidHit);
     let down = null;
     dom.addEventListener('pointerdown', (e) => {
       down = { x: e.clientX, y: e.clientY, pan: e.button === 2 || (e.button === 0 && (e.ctrlKey || e.metaKey || e.shiftKey)) };
     });
     dom.addEventListener('pointermove', (e) => {          // 真的開始拖著平移了：放開正在跟的那隻
-      if (down && down.pan && inWorld() && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6 && following()) release();
+      if (down && down.pan && inWorld() && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) { if (following()) release(); else if (tour) stop(); }
     });
     dom.addEventListener('pointerup', (e) => {            // 拖曳旋轉鏡頭不算點選
       const d = down; down = null;
@@ -138,9 +172,11 @@ const View = (function () {
       raycaster.setFromCamera(p, camera);
       const list = loveAgents.filter((a) => !a.dead && !a.dying).map((a) => a.hit).concat(shameAgents.map((a) => a.hit));
       for (const k in sinCreatures) if (sinCreatures[k].hit) list.push(sinCreatures[k].hit);
+      if (voidGroup.visible) list.push(voidHit);
       const h = raycaster.intersectObjects(list, false)[0];
       if (!h) return;
       const u = h.object.userData;
+      if (h.object === voidHit) { pick('void'); return; }
       if (u.loveAgent) pick('love', u.loveAgent); else if (u.shameAgent) pick('shame', u.shameAgent); else if (u.sinKey) pick('sins', u.sinKey);
     });
     window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && inWorld() && following()) release(); });
@@ -148,7 +184,7 @@ const View = (function () {
   }
 
   return {
-    init, update, onSpecies, pick, release, stop, angle, following, RANGE,
+    init, update, onSpecies, pick, toVoid, release, stop, angle, following, RANGE,
     get shame() { return shameSel; },
     get grace() { return grace; }, set grace(v) { grace = v; },
   };

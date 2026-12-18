@@ -23,7 +23,8 @@ const VoidVoice = (() => {
   let active = false;      // 目前是不是「虛無」這個物種在場
   let timer = null;        // 下一次呼喚的計時器
   let lastCallAt = 0;      // 上次呼喚的毫秒時間（冷卻用）
-  let panner, chirp, water, waterFilter;
+  let panner, chirps, water, waterFilter;
+  let waterFree = 0, chirpFree = [0, 0];   // 每個發聲器上一聲完全收尾的時間
 
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
   const rand = (a, b) => a + Math.random() * (b - a);
@@ -57,11 +58,11 @@ const VoidVoice = (() => {
     panner = new Tone.Panner(0).connect(echo);
 
     // 高處的鳥啾聲（短促往上滑的正弦波，主要交給回聲延伸）
-    chirp = new Tone.Synth({
+    chirps = [0, 1].map(() => new Tone.Synth({
       oscillator: { type: 'sine' },
       envelope: { attack: 0.02, decay: 0.25, sustain: 0, release: 0.6 },
       volume: -16,
-    }).connect(echo);
+    }).connect(echo));
 
     // 「大水」：棕噪音（低沉的沙沙聲）慢慢漲起來又退下去，像翅膀搧動
     waterFilter = new Tone.Filter(500, 'lowpass', -24).connect(reverb);
@@ -135,8 +136,13 @@ const VoidVoice = (() => {
     // 1) 「大水」先漲起來（翅膀聲）
     waterFilter.frequency.setValueAtTime(350, t);
     waterFilter.frequency.exponentialRampToValueAtTime(1400, t + dur * 0.5);
-    water.volume.value = -16 + (strength - 1) * 4;
-    water.triggerAttackRelease(dur * 0.8, t);
+    // FIXED-038: 上一聲還沒收尾就排下一聲，Tone.js 會報錯；錯誤又中斷了虛無的指令 → 之後三個按鈕全部沒反應
+    //   水聲：還沒退完就不重疊；鳥啾：兩聲各用一個發聲器；embrace 出錯也不會再傳出去
+    if (t > waterFree) {
+      water.volume.value = -16 + (strength - 1) * 4;
+      water.triggerAttackRelease(dur * 0.8, t);
+      waterFree = t + dur * 0.8 + 3.7;
+    }
 
     // 2) 三個聲音疊成「眾水」：主音、五度、低八度，各自微微走音
     const lvl = -4 + (strength - 1) * 4;
@@ -148,7 +154,9 @@ const VoidVoice = (() => {
     if (Math.random() < 0.6) {
       const n = Math.random() < 0.5 ? 1 : 2;
       for (let i = 0; i < n; i++) {
-        const ct = t + dur * rand(0.5, 0.9) + i * 0.45;
+        const ct = t + dur * rand(0.5, 0.9) + i * 0.45, chirp = chirps[i];
+        if (ct < chirpFree[i]) continue;
+        chirpFree[i] = ct + 1;
         const from = hz(pick(['A5', 'B5']));
         chirp.triggerAttackRelease(from, 0.25, ct, 0.7);
         chirp.frequency.setValueAtTime(from, ct);
@@ -200,7 +208,7 @@ const VoidVoice = (() => {
     embrace() {
       if (!enabled || !active) return;
       if (Date.now() - lastCallAt < 10000) return;
-      call(1.4);
+      try { call(1.4); } catch (e) { console.warn('虛無的叫聲沒排上', e); }
       scheduleNext();
     },
     call,

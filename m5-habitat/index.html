@@ -6,9 +6,8 @@
   <title>M5 棲地 -精神概念生物 3D 模擬系統</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Noto+Sans+TC:wght@400;500;700;900&family=Press+Start+2P&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="liquid-glass.css"> <!-- 液態玻璃 UI（固定開啟） -->
   <!-- Three.js & OrbitControls & Tween.js -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -19,42 +18,40 @@
   <!-- 3D 渲染畫布容器 -->
   <div id="canvas-container"></div>
 
-  <!-- HUD：四角佈局（game-hud layout zones 概念） -->
+  <!-- 介面：生物實驗室紀錄，早期 Windows 視窗造型（2026-12-18 改版）
+       平常只有兩樣：左邊的工具視窗、底部的工作列；其他資料都在一張可以開合的紀錄紙裡。
+       圖示旁邊直接寫名字；滑鼠移上去顯示補充說明（data-sub），由 ui.js 統一處理。 -->
   <div id="ui-overlay">
 
-    <!-- 左上：身分識別區 -->
-    <header class="hud-header" id="hud-header">
-      <div class="badge" id="category-badge">正・正向情緒陣營</div>
-      <h1 id="species-title"><span>愛（LOVE）</span></h1>
-      <p class="subtitle" id="species-subtitle">人類消失 5000 年後 ｜ 強效同化・生命熾熱燃燒與共鳴之核</p>
-    </header>
-
-    <!-- 上中：物種切換 -->
-    <nav class="species-selector" aria-label="物種切換">
-      <button id="tab-love" class="tab-btn active">
-        <span class="tab-en">LOVE</span>
-        <span class="tab-tc">愛</span>
-      </button>
-      <button id="tab-shame" class="tab-btn">
-        <span class="tab-en">SHAME</span>
-        <span class="tab-tc">羞恥</span>
-      </button>
-      <button id="tab-void" class="tab-btn">
-        <span class="tab-en">VOID</span>
-        <span class="tab-tc">虛無</span>
-      </button>
-      <button id="tab-sins" class="tab-btn">
-        <span class="tab-en">7 SINS</span>
-        <span class="tab-tc">七大罪</span>
-      </button>
+    <!-- 圖示欄：上＝標本（切換物種）、中＝紀錄紙的三頁、下＝視角與介面 -->
+    <nav class="rail" id="rail" aria-label="實驗室工具列">
+      <div class="titlebar"><span>實驗室</span></div>
+      <button id="tab-love" class="rail-btn tab-btn active" data-tip="愛" data-sub="住宅區" aria-label="愛"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2h8v2H8zM6 4h2v4H6zm10 0h2v4h-2zM8 8h8v2H8zm3 4h2v10h-2zM5 12h4v2H5zm10 0h4v2h-4zM1 10h4v2H1zm18 0h4v2h-4zM3 14h2v2H3zm16 0h2v2h-2zM5 16h4v2H5zm10 0h4v2h-4z"/></svg><span class="name">愛</span></button>
+      <button id="tab-shame" class="rail-btn tab-btn" data-tip="羞恥" data-sub="競技場" aria-label="羞恥"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2h8v2H8zM5 4h3v2H5zm11 0h3v2h-3zM3 6h2v4H3zm16 0h2v5h-2zM2 10h2v5H2zm18 1h2v5h-2zM3 15h2v3H3zm2 3h3v2H5zm3 2h9v2H8zm9-2h3v2h-3zM7 7h7v2H7zm7 2h3v2h-3zm-6 2h6v2H8zm-2 2h2v3H6zm8 0h3v2h-3zm-5 3h6v2H9zm1-12h2v3h-2zm-3 5h2v2H7z"/></svg><span class="name">羞恥</span></button>
+      <button id="tab-sins" class="rail-btn tab-btn" data-tip="七大罪" data-sub="工業區" aria-label="七大罪"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4v4h-4zM3 6h4v4H3zm14 0h4v4h-4zm-7 4h4v4h-4zM3 14h4v4H3zm14 0h4v4h-4zm-7 4h4v4h-4z"/></svg><span class="name">七大罪</span></button>
+      <button id="tab-void" class="rail-btn tab-btn" data-tip="虛無" data-sub="深山空地" aria-label="虛無"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 2h20v2H2zm0 18h20v2H2zM2 4h2v16H2zm18 0h2v16h-2zM8 8h8v2H8zm0 6h8v2H8zm0-4h2v4H8zm6 0h2v4h-2zM5 5h2v2H5zm12 0h2v2h-2zM5 17h2v2H5zm12 0h2v2h-2z"/></svg><span class="name">虛無</span></button>
+      <i class="rail-line"></i>
+      <button id="open-file" class="rail-btn sheet-btn" data-tip="標本檔案" data-sub="物種資料與即時狀態" aria-label="標本檔案" data-page="file" aria-expanded="false"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 1h6v2h4v2h2v18H3V5h2V3h4zm0 4H5v16h14V5h-4v2H9zM7 10h10v2H7zm0 4h10v2H7zm0 4h6v2H7z"/></svg><span class="name">標本檔案</span></button>
+      <button id="open-log" class="rail-btn sheet-btn" data-tip="觀察日誌" data-sub="生物之間發生了什麼" aria-label="觀察日誌" data-page="log" aria-expanded="false"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2h16v20H4zm4 2v16h10V4zm2 3h6v2h-6zm0 4h6v2h-6zm0 4h4v2h-4zM2 5h4v2H2zm0 6h4v2H2zm0 6h4v2H2z"/></svg><span class="name">觀察日誌</span></button>
+      <button id="open-help" class="rail-btn sheet-btn" data-tip="操作說明" data-sub="滑鼠和鍵盤怎麼用" aria-label="操作說明" data-page="help" aria-expanded="false"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v2H7zM5 5h3v5H5zm12 0h3v6h-3zm-3 6h3v2h-3zm-3 2h3v4h-3zm0 6h3v3h-3z"/></svg><span class="name">操作說明</span></button>
+      <i class="rail-line"></i>
+      <button id="btn-reset-cam" class="rail-btn " data-tip="重置視角" data-sub="回到這個物種的預設畫面" aria-label="重置視角"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h6v2H5v4H3zm12 0h6v6h-2V5h-4zM3 15h2v4h4v2H3zm16 0h2v6h-6v-2h4zM11 8h2v3h3v2h-3v3h-2v-3H8v-2h3z"/></svg><span class="name">重置視角</span></button>
+      <button id="btn-hide-ui" class="rail-btn " data-tip="隱藏介面" data-sub="快捷鍵 H" aria-label="隱藏介面"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h6v2H8zM4 7h4v2H4zm14 2h2v2h-2zM2 9h2v2H2zM0 11h2v2H0zm22 0h2v2h-2zM2 13h2v2H2zm18 0h2v2h-2zM4 15h2v2H4zm12 0h4v2h-4zm-6 2h6v2h-6zM20 2h2v2h-2zm-2 2h2v2h-2zm-2 2h2v2h-2zm-2 2h2v2h-2zm-2 2h2v2h-2zm-2 2h2v2h-2zm-2 2h2v2H8zm-2 2h2v2H6zm-2 2h2v2H4zm-2 2h2v2H2z"/></svg><span class="name">隱藏介面</span></button>
     </nav>
 
-    <!-- 左下：屬性數據讀值區 -->
-    <div class="hud-left-bottom">
+    <!-- 紀錄紙：一次只開一頁，再按一次同一個圖示就收起來 -->
+    <section class="sheet" id="sheet" hidden>
+      <div class="titlebar" id="sheet-bar"><span id="sheet-title">標本檔案</span><button class="sheet-close" id="sheet-close" data-tip="收起紀錄紙" aria-label="收起紀錄紙"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 2h6v4H2zM16 2h6v4h-6zM6 6h6v4H6zM12 6h6v4h-6zM8 10h8v4H8zM6 14h6v4H6zM12 14h6v4h-6zM2 18h6v4H2zM16 18h6v4h-6z"/></svg></button></div>
 
-      <!-- 愛 (Love) 屬性卡 -->
+      <!-- 第一頁：標本檔案 -->
+      <div class="page" data-page="file">
+        <header class="hud-header" id="hud-header">
+          <h1 id="species-title"><span>愛（LOVE）</span></h1>
+          <p class="subtitle" id="species-subtitle">人類消失 5000 年後 ｜ 強效同化・生命熾熱燃燒與共鳴之核</p>
+          <div class="badge" id="category-badge">正・正向情緒陣營</div>
+        </header>
+
       <div class="info-card" id="love-info">
-        <div class="card-head">SPECIMEN DATA</div>
         <div class="stat-row">
           <span class="label">物種核心</span>
           <span class="val highlight-gold">強效同化 ｜ 高能耗代謝</span>
@@ -77,9 +74,7 @@
         </div>
       </div>
 
-      <!-- 羞恥 (Shame) 屬性卡 -->
       <div class="info-card" id="shame-info" style="display: none;">
-        <div class="card-head">SPECIMEN DATA</div>
         <div class="stat-row">
           <span class="label">核心特徵</span>
           <span class="val highlight-pink">碰觸解體 ｜ 移開重組</span>
@@ -98,9 +93,7 @@
         </div>
       </div>
 
-      <!-- 虛無 (Void) 屬性卡 -->
       <div class="info-card" id="void-info" style="display: none;">
-        <div class="card-head">SPECIMEN DATA</div>
         <div class="stat-row">
           <span class="label">分類屬性</span>
           <span class="val highlight-blue">中立概念（秩序・遺忘・平靜）</span>
@@ -119,22 +112,17 @@
         </div>
       </div>
 
-      <!-- 七大罪 (Seven Sins) 群居共生生態屬性卡 -->
       <div class="info-card sins-card" id="sins-info" style="display: none;">
-        <div class="card-head">COLONY REGISTER</div>
-        <!-- 七罪導航選單 -->
         <div class="sins-nav-bar">
-          <button class="sin-nav-btn active" data-sin="all"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2h6v2H5zm10 0h4v2h-4zM5 10h6v2H5zm10 0h4v2h-4zm4-6h2v6h-2zm-8 0h2v6h-2zM3 4h2v6H3zM0 18h2v4H0zm14 0h2v4h-2zm8 0h2v4h-2zM4 14h8v2H4zm12 0h4v2h-4zM2 16h2v2H2zm10 0h2v2h-2zm8 0h2v2h-2z"/></svg> 全群</button>
-          <button class="sin-nav-btn" data-sin="pride"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h2v12H3zm16 0h2v12h-2zm-8 0h2v2h-2zM9 5h2v2H9zM5 5h2v2H5z"/><path d="M3 3h2v2H3zm4 4h2v2H7zm6-2h2v2h-2zm2 2h2v2h-2zm2-2h2v2h-2zM3 15h18v2H3zm0 4h18v2H3z"/></svg> 傲慢</button>
-          <button class="sin-nav-btn" data-sin="greed"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h6v2H6zM4 4h2v2H4zm8 0h2v2h-2zm-8 8h2v2H4zm8 0h2v2h-2zm-6 2h6v2H6zM2 6h2v6H2zm12 0h2v6h-2z"/><path d="M14 8h4v2h-4zm-4 10h2v2h-2zm8-8h2v2h-2zm-6 10h2v2h-2zm6-2h2v2h-2z"/><path d="M12 20h6v2h-6zm-4-6h2v4H8zm12-2h2v6h-2zM7 6h4v2H7z"/><path d="M9 6h2v6H9zm6 8h2v4h-2zm-1-2h3v2h-3z"/></svg> 貪婪</button>
-          <button class="sin-nav-btn" data-sin="wrath"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2h2v4H9zM7 6h2v2H7zM5 8h2v2H5zm8 2h2v2h-2zm2-2h2v2h-2zm2 2h2v2h-2zm2 2h2v6h-2zM3 10h2v8H3zm8-4h2v4h-2zm6 12h2v2h-2zM7 20h10v2H7zm-2-2h2v2H5zm4-2h6v4H9z"/><path d="M11 14h2v3h-2z"/></svg> 暴怒</button>
-          <button class="sin-nav-btn" data-sin="envy"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20H20V22H2V18H4V20ZM8 8H12V12H14V4H16V12H18V16H20V8H22V20H20V18H4V14H6V16H16V14H6V12H10V10H6V8H4V6H6V4H8V8ZM4 10H2V8H4V10ZM4 6H2V4H4V6ZM12 6H10V4H8V2H14V4H12V6Z"/></svg> 嫉妒</button>
-          <button class="sin-nav-btn" data-sin="lust"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 22h-2v-2h2v2Zm-2-2H9v-2h2v2Zm4 0h-2v-2h2v2Zm-6-2H7v-2h2v2Zm8 0h-2v-2h2v2ZM7 16H5v-2h2v2Zm12 0h-2v-2h2v2ZM5 14H3v-2h2v2Zm16 0h-2v-2h2v2ZM3 12H1V6h2v6Zm20 0h-2V6h2v6ZM13 8h-2V6h2v2ZM5 6H3V4h2v2Zm6 0H9V4h2v2Zm4 0h-2V4h2v2Zm6 0h-2V4h2v2ZM9 4H5V2h4v2Zm10 0h-4V2h4v2Z"/></svg> 慾</button>
-          <button class="sin-nav-btn" data-sin="gluttony"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 8h3v2h-3zm3-2h4v2h-4zm4 2h2v3h-2zm-2 3h2v4h-2zm2 4h2v5h-2zm-4 5h4v2h-4zm-3-2h3v2h-3zm-4 2h4v2H7zm-2-2h2v2H5zm-2-8h2v8H3zm2-2h2v2H5zm2-2h4v2H7zm5-3h2v2h-2zm2-2h2v2h-2z"/></svg> 暴食</button>
-          <button class="sin-nav-btn" data-sin="sloth"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 22H8v-2h8v2Zm-8-2H6v-4h2v4Zm10 0h-2v-4h2v4Zm-8-4H8v-2h2v2Zm6 0h-2v-2h2v2Zm-6-6h4v4h-4v-4Zm0 0H8V8h2v2Zm6 0h-2V8h2v2ZM8 8H6V4h2v4Zm10 0h-2V4h2v4Zm-2-4H8V2h8v2Z"/></svg> 怠慢</button>
+          <button class="sin-nav-btn active" data-sin="all" data-tip="全群生態網 (All Sins)" data-sub="7 體共生 ｜ 閉環生態平衡" aria-label="全群生態網 (All Sins)"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2h6v2H5zm10 0h4v2h-4zM5 10h6v2H5zm10 0h4v2h-4zm4-6h2v6h-2zm-8 0h2v6h-2zM3 4h2v6H3zM0 18h2v4H0zm14 0h2v4h-2zm8 0h2v4h-2zM4 14h8v2H4zm12 0h4v2h-4zM2 16h2v2H2zm10 0h2v2h-2zm8 0h2v2h-2z"/></svg><span class="name">全群</span></button>
+          <button class="sin-nav-btn" data-sin="pride" data-tip="傲慢 (Pride)" data-sub="帝王紫核 ｜ 殖群頂端支配者" aria-label="傲慢 (Pride)"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h2v12H3zm16 0h2v12h-2zm-8 0h2v2h-2zM9 5h2v2H9zM5 5h2v2H5z"/><path d="M3 3h2v2H3zm4 4h2v2H7zm6-2h2v2h-2zm2 2h2v2h-2zm2-2h2v2h-2zM3 15h18v2H3zm0 4h18v2H3z"/></svg><span class="name">傲慢</span></button>
+          <button class="sin-nav-btn" data-sin="greed" data-tip="貪婪 (Greed)" data-sub="聚斂爪帶 ｜ 資源吸積聚集體" aria-label="貪婪 (Greed)"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h6v2H6zM4 4h2v2H4zm8 0h2v2h-2zm-8 8h2v2H4zm8 0h2v2h-2zm-6 2h6v2H6zM2 6h2v6H2zm12 0h2v6h-2z"/><path d="M14 8h4v2h-4zm-4 10h2v2h-2zm8-8h2v2h-2zm-6 10h2v2h-2zm6-2h2v2h-2z"/><path d="M12 20h6v2h-6zm-4-6h2v4H8zm12-2h2v6h-2zM7 6h4v2H7z"/><path d="M9 6h2v6H9zm6 8h2v4h-2zm-1-2h3v2h-3z"/></svg><span class="name">貪婪</span></button>
+          <button class="sin-nav-btn" data-sin="wrath" data-tip="暴怒 (Wrath)" data-sub="赤紅刺核 ｜ 群落熱能引爆者" aria-label="暴怒 (Wrath)"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2h2v4H9zM7 6h2v2H7zM5 8h2v2H5zm8 2h2v2h-2zm2-2h2v2h-2zm2 2h2v2h-2zm2 2h2v6h-2zM3 10h2v8H3zm8-4h2v4h-2zm6 12h2v2h-2zM7 20h10v2H7zm-2-2h2v2H5zm4-2h6v4H9z"/><path d="M11 14h2v3h-2z"/></svg><span class="name">暴怒</span></button>
+          <button class="sin-nav-btn" data-sin="envy" data-tip="嫉妒 (Envy)" data-sub="赤紅莫比烏斯 ｜ 陰影監視寄生" aria-label="嫉妒 (Envy)"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20H20V22H2V18H4V20ZM8 8H12V12H14V4H16V12H18V16H20V8H22V20H20V18H4V14H6V16H16V14H6V12H10V10H6V8H4V6H6V4H8V8ZM4 10H2V8H4V10ZM4 6H2V4H4V6ZM12 6H10V4H8V2H14V4H12V6Z"/></svg><span class="name">嫉妒</span></button>
+          <button class="sin-nav-btn" data-sin="lust" data-tip="慾 (Lust)" data-sub="洋紅雙螺旋 ｜ 費洛蒙共振傳導" aria-label="慾 (Lust)"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 22h-2v-2h2v2Zm-2-2H9v-2h2v2Zm4 0h-2v-2h2v2Zm-6-2H7v-2h2v2Zm8 0h-2v-2h2v2ZM7 16H5v-2h2v2Zm12 0h-2v-2h2v2ZM5 14H3v-2h2v2Zm16 0h-2v-2h2v2ZM3 12H1V6h2v6Zm20 0h-2V6h2v6ZM13 8h-2V6h2v2ZM5 6H3V4h2v2Zm6 0H9V4h2v2Zm4 0h-2V4h2v2Zm6 0h-2V4h2v2ZM9 4H5V2h4v2Zm10 0h-4V2h4v2Z"/></svg><span class="name">慾</span></button>
+          <button class="sin-nav-btn" data-sin="gluttony" data-tip="暴食 (Gluttony)" data-sub="吞噬巨口 ｜ 代謝胃囊消化腔" aria-label="暴食 (Gluttony)"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 8h3v2h-3zm3-2h4v2h-4zm4 2h2v3h-2zm-2 3h2v4h-2zm2 4h2v5h-2zm-4 5h4v2h-4zm-3-2h3v2h-3zm-4 2h4v2H7zm-2-2h2v2H5zm-2-8h2v8H3zm2-2h2v2H5zm2-2h4v2H7zm5-3h2v2h-2zm2-2h2v2h-2z"/></svg><span class="name">暴食</span></button>
+          <button class="sin-nav-btn" data-sin="sloth" data-tip="怠慢 (Sloth)" data-sub="黑紗垂墜 ｜ 生態基底減震錨" aria-label="怠慢 (Sloth)"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 22H8v-2h8v2Zm-8-2H6v-4h2v4Zm10 0h-2v-4h2v4Zm-8-4H8v-2h2v2Zm6 0h-2v-2h2v2Zm-6-6h4v4h-4v-4Zm0 0H8V8h2v2Zm6 0h-2V8h2v2ZM8 8H6V4h2v4Zm10 0h-2V4h2v4Zm-2-4H8V2h8v2Z"/></svg><span class="name">怠慢</span></button>
         </div>
-
-        <!-- 當前選中罪孽詳細數據 -->
         <div class="sin-detail-box" id="sin-detail-box">
           <div class="stat-row">
             <span class="label">群居焦點</span>
@@ -157,80 +145,39 @@
             <span class="val status-active" id="sin-state-text">生態平衡・7 隻生命體共生共鳴中</span>
           </div>
         </div>
-
-        <!-- 七大罪群落各成員速覽清單 -->
-        <div class="sins-members-list">
-          <div class="sin-chip active" data-sin="all" title="點擊切換全群視野">
-            <span class="chip-icon"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2h6v2H5zm10 0h4v2h-4zM5 10h6v2H5zm10 0h4v2h-4zm4-6h2v6h-2zm-8 0h2v6h-2zM3 4h2v6H3zM0 18h2v4H0zm14 0h2v4h-2zm8 0h2v4h-2zM4 14h8v2H4zm12 0h4v2h-4zM2 16h2v2H2zm10 0h2v2h-2zm8 0h2v2h-2z"/></svg></span>
-            <div class="chip-info">
-              <span class="chip-name">全群生態網 (All Sins)</span>
-              <span class="chip-desc">7 體共生 ｜ 閉環生態平衡</span>
-            </div>
-          </div>
-          <div class="sin-chip" data-sin="pride" title="點擊對焦傲慢">
-            <span class="chip-icon"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h2v12H3zm16 0h2v12h-2zm-8 0h2v2h-2zM9 5h2v2H9zM5 5h2v2H5z"/><path d="M3 3h2v2H3zm4 4h2v2H7zm6-2h2v2h-2zm2 2h2v2h-2zm2-2h2v2h-2zM3 15h18v2H3zm0 4h18v2H3z"/></svg></span>
-            <div class="chip-info">
-              <span class="chip-name">傲慢 (Pride)</span>
-              <span class="chip-desc">帝王紫核 ｜ 殖群頂端支配者</span>
-            </div>
-          </div>
-          <div class="sin-chip" data-sin="greed" title="點擊對焦貪婪">
-            <span class="chip-icon"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h6v2H6zM4 4h2v2H4zm8 0h2v2h-2zm-8 8h2v2H4zm8 0h2v2h-2zm-6 2h6v2H6zM2 6h2v6H2zm12 0h2v6h-2z"/><path d="M14 8h4v2h-4zm-4 10h2v2h-2zm8-8h2v2h-2zm-6 10h2v2h-2zm6-2h2v2h-2z"/><path d="M12 20h6v2h-6zm-4-6h2v4H8zm12-2h2v6h-2zM7 6h4v2H7z"/><path d="M9 6h2v6H9zm6 8h2v4h-2zm-1-2h3v2h-3z"/></svg></span>
-            <div class="chip-info">
-              <span class="chip-name">貪婪 (Greed)</span>
-              <span class="chip-desc">聚斂爪帶 ｜ 資源吸積聚集體</span>
-            </div>
-          </div>
-          <div class="sin-chip" data-sin="wrath" title="點擊對焦暴怒">
-            <span class="chip-icon"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2h2v4H9zM7 6h2v2H7zM5 8h2v2H5zm8 2h2v2h-2zm2-2h2v2h-2zm2 2h2v2h-2zm2 2h2v6h-2zM3 10h2v8H3zm8-4h2v4h-2zm6 12h2v2h-2zM7 20h10v2H7zm-2-2h2v2H5zm4-2h6v4H9z"/><path d="M11 14h2v3h-2z"/></svg></span>
-            <div class="chip-info">
-              <span class="chip-name">暴怒 (Wrath)</span>
-              <span class="chip-desc">赤紅刺核 ｜ 群落熱能引爆者</span>
-            </div>
-          </div>
-          <div class="sin-chip" data-sin="envy" title="點擊對焦嫉妒">
-            <span class="chip-icon"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20H20V22H2V18H4V20ZM8 8H12V12H14V4H16V12H18V16H20V8H22V20H20V18H4V14H6V16H16V14H6V12H10V10H6V8H4V6H6V4H8V8ZM4 10H2V8H4V10ZM4 6H2V4H4V6ZM12 6H10V4H8V2H14V4H12V6Z"/></svg></span>
-            <div class="chip-info">
-              <span class="chip-name">嫉妒 (Envy)</span>
-              <span class="chip-desc">赤紅莫比烏斯 ｜ 陰影監視寄生</span>
-            </div>
-          </div>
-          <div class="sin-chip" data-sin="lust" title="點擊對焦慾">
-            <span class="chip-icon"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 22h-2v-2h2v2Zm-2-2H9v-2h2v2Zm4 0h-2v-2h2v2Zm-6-2H7v-2h2v2Zm8 0h-2v-2h2v2ZM7 16H5v-2h2v2Zm12 0h-2v-2h2v2ZM5 14H3v-2h2v2Zm16 0h-2v-2h2v2ZM3 12H1V6h2v6Zm20 0h-2V6h2v6ZM13 8h-2V6h2v2ZM5 6H3V4h2v2Zm6 0H9V4h2v2Zm4 0h-2V4h2v2Zm6 0h-2V4h2v2ZM9 4H5V2h4v2Zm10 0h-4V2h4v2Z"/></svg></span>
-            <div class="chip-info">
-              <span class="chip-name">慾 (Lust)</span>
-              <span class="chip-desc">洋紅雙螺旋 ｜ 費洛蒙共振傳導</span>
-            </div>
-          </div>
-          <div class="sin-chip" data-sin="gluttony" title="點擊對焦暴食">
-            <span class="chip-icon"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 8h3v2h-3zm3-2h4v2h-4zm4 2h2v3h-2zm-2 3h2v4h-2zm2 4h2v5h-2zm-4 5h4v2h-4zm-3-2h3v2h-3zm-4 2h4v2H7zm-2-2h2v2H5zm-2-8h2v8H3zm2-2h2v2H5zm2-2h4v2H7zm5-3h2v2h-2zm2-2h2v2h-2z"/></svg></span>
-            <div class="chip-info">
-              <span class="chip-name">暴食 (Gluttony)</span>
-              <span class="chip-desc">吞噬巨口 ｜ 代謝胃囊消化腔</span>
-            </div>
-          </div>
-          <div class="sin-chip" data-sin="sloth" title="點擊對焦怠慢">
-            <span class="chip-icon"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 22H8v-2h8v2Zm-8-2H6v-4h2v4Zm10 0h-2v-4h2v4Zm-8-4H8v-2h2v2Zm6 0h-2v-2h2v2Zm-6-6h4v4h-4v-4Zm0 0H8V8h2v2Zm6 0h-2V8h2v2ZM8 8H6V4h2v4Zm10 0h-2V4h2v4Zm-2-4H8V2h8v2Z"/></svg></span>
-            <div class="chip-info">
-              <span class="chip-name">怠慢 (Sloth)</span>
-              <span class="chip-desc">黑紗垂墜 ｜ 生態基底減震錨</span>
-            </div>
-          </div>
-        </div>
+      </div>
       </div>
 
-      <!-- 互動指引浮標 (羞恥專用) -->
-      <div class="interaction-prompt" id="interaction-prompt" style="display: none;">
-        <span class="pulse-dot"></span>
-        <span class="prompt-text"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 9h2v3h-2zm-4-2h2v4h-2zM9 3h2v8H9zM5 3h2v10H5zm14 6h2v2h-2zm-4-2h2v2h-2zm-4 0h2v2h-2zM7 1h2v2H7zM3 11h2v2H3zm-2 2h2v2H1zm0 2h2v2H1zm2 2h2v2H3zm2 2h2v2H5zm2 2h12v2H7zm12-2h2v2h-2zm2-8h2v8h-2zM5 13h2v2H5zm2 2h2v2H7z"/></svg> <b>把游標移到它身上</b>，觀察自動解體反應</span>
+      <!-- 第二頁：觀察日誌（ecology.js 的事件都會記在這裡） -->
+      <div class="page" data-page="log">
+        <ol class="log-list" id="log-list"></ol>
+        <p class="log-empty" id="log-empty">還沒有紀錄。生物之間一有動靜，就會寫在這裡。</p>
       </div>
-    </div>
 
-    <!-- 右側：指令控制台 -->
-    <div class="actions-panel" id="actions-panel">
+      <!-- 第三頁：操作說明 -->
+      <div class="page" data-page="help">
+        <p class="hint-now" id="hover-hint-text"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v2H9zM7 6h2v2H7zm8 0h2v2h-2zm4-2h2v2h-2zm2-2h2v2h-2zM0 10h3v2H0zm21 0h3v2h-3zM3 4h2v2H3zM1 2h2v2H1zm6 12h2v2H7zm8 0h2v2h-2zM5 8h2v6H5zm12 0h2v6h-2zm-8 8h6v2H9zm0 4h6v2H9zm0-2h2v2H9zm4 0h2v2h-2zM11 0h2v3h-2z"/></svg> 點擊指令測試行為</p>
+        <p class="hint-now" id="interaction-prompt" style="display: none;"><b>把游標移到羞恥身上</b>，觀察牠自動解體的反應</p>
+        <dl class="keys">
+          <dt>點生物</dt><dd>飛過去跟著牠</dd>
+          <dt><span class="kbd">Esc</span></dt><dd>放開跟著的生物</dd>
+          <dt>拖曳</dt><dd>環繞旋轉</dd>
+          <dt>滾輪</dt><dd>拉近拉遠</dd>
+          <dt>右鍵拖曳<br><span class="kbd">WASD</span> 或方向鍵</dt><dd>移動視角</dd>
+          <dt><span class="kbd">H</span></dt><dd>隱藏／顯示介面</dd>
+        </dl>
+      </div>
+    </section>
+
+    <!-- 底部工作列：現在看的是誰、牠的狀態、可以做的實驗、棲地裡的時間 -->
+    <footer class="hud-footer tag" id="tag">
+      <div class="tag-read">
+        <b id="tag-name">愛</b>
+        <span id="tag-state"></span>
+        <div class="pixel-bar" id="tag-bar" aria-hidden="true"><div class="pixel-bar-fill"></div></div>
+      </div>
+      <div class="actions-panel" id="actions-panel">
       <h3 id="panel-title">愛・行為與能量指令</h3>
-
-      <!-- 愛 (Love) 指令群 -->
       <div id="love-actions" class="btn-grid">
         <button id="btn-love-assimilate" class="action-btn">
           <span class="icon"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 22h-2v-2h2v2Zm-2-2H9v-2h2v2Zm4 0h-2v-2h2v2Zm-6-2H7v-2h2v2Zm8 0h-2v-2h2v2ZM7 16H5v-2h2v2Zm12 0h-2v-2h2v2ZM5 14H3v-2h2v2Zm16 0h-2v-2h2v2ZM3 12H1V6h2v6Zm20 0h-2V6h2v6ZM13 8h-2V6h2v2ZM5 6H3V4h2v2Zm6 0H9V4h2v2Zm4 0h-2V4h2v2Zm6 0h-2V4h2v2ZM9 4H5V2h4v2Zm10 0h-4V2h4v2Z"/></svg></span>
@@ -329,41 +276,21 @@
           </span>
         </button>
       </div>
-    </div>
-
-    <!-- 底部：操作列 -->
-    <footer class="hud-footer">
-      <div class="controls-hint">
-        <span class="hint-item"><span class="kbd">拖曳</span> 環繞旋轉</span>
-        <span class="hint-item"><span class="kbd">滾輪</span> 拉近拉遠</span>
-        <span class="hint-item"><span class="kbd">右鍵</span><span class="kbd">WASD</span><span class="kbd">方向鍵</span> 移動視角</span>
-        <span class="hint-item"><span class="kbd">Esc</span> 放開跟著的生物</span>
-        <span class="hint-item"><span class="kbd">H</span> 隱藏介面</span>
-        <span class="hint-item" id="hover-hint-text"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v2H9zM7 6h2v2H7zm8 0h2v2h-2zm4-2h2v2h-2zm2-2h2v2h-2zM0 10h3v2H0zm21 0h3v2h-3zM3 4h2v2H3zM1 2h2v2H1zm6 12h2v2H7zm8 0h2v2h-2zM5 8h2v6H5zm12 0h2v6h-2zm-8 8h6v2H9zm0 4h6v2H9zm0-2h2v2H9zm4 0h2v2h-2zM11 0h2v3h-2z"/></svg> 點擊指令測試行為</span>
       </div>
-      <button id="btn-reset-cam" class="secondary-btn">重置視角</button>
+      <div class="tag-clock"><span id="tag-time"></span></div>
     </footer>
+    <p class="hint-pop" id="hint-pop" aria-live="polite"></p>
   </div>
+  <!-- 介面藏起來時，留一顆小圖示可以叫回來（不會按 H 的人也找得到） -->
+  <button id="btn-show-ui" data-tip="顯示介面" data-sub="快捷鍵 H" aria-label="顯示介面"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h8v2H8zM4 7h4v2H4zm12 0h4v2h-4zM2 9h2v2H2zm18 0h2v2h-2zM0 11h2v2H0zm22 0h2v2h-2zM2 13h2v2H2zm18 0h2v2h-2zM4 15h4v2H4zm12 0h4v2h-4zM8 17h8v2H8zm2-8h4v6h-4z"/></svg></button>
+  <div id="tip" role="tooltip"></div>
 
-  <!-- 液態玻璃 UI：折射用的 SVG 濾鏡（只有 Chromium 的 backdrop-filter 吃得到 url()） -->
-  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-    <filter id="lg-refract" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
-      <feTurbulence type="fractalNoise" baseFrequency="0.006 0.009" numOctaves="2" seed="7" result="noise" />
-      <feGaussianBlur in="noise" stdDeviation="2.5" result="soft" />
-      <feDisplacementMap in="SourceGraphic" in2="soft" scale="38" xChannelSelector="R" yChannelSelector="G" />
-    </filter>
-  </svg>
-  <script>
-    // 介面固定用玻璃（2026-12-16 拿掉玻璃⇄像素切換鍵）
-    document.body.classList.add('ui-glass');
-    // 折射只在 Chromium 開（其他瀏覽器 url() 濾鏡會讓整個模糊失效）
-    if (window.chrome) document.body.classList.add('lg-refract');
-  </script>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
   <script src="love-voice.js"></script>
   <script src="void-voice.js"></script>
   <script src="sketch.js"></script>
+  <script src="nature.js"></script> <!-- M5：城鎮周圍的山、樹林、河 -->
   <script src="world.js"></script> <!-- M5：日夜輪替、各區氣氛濾鏡、兩區交界 -->
   <script src="view.js"></script> <!-- M5：整張地圖自由移動視角、點任何生物跟過去 -->
   <script src="nav.js"></script> <!-- M5：整張地圖哪裡走得過去 -->
@@ -371,5 +298,6 @@
   <script src="bond.js"></script> <!-- M5：羞恥和愛（善意也是傷害、慢慢習慣） -->
   <script src="kin.js"></script> <!-- M5：羞恥和七大罪、日夜 -->
   <script src="ecology.js"></script> <!-- M5：跨物種互動（搶食、愛 vs 七大罪） -->
+  <script src="ui.js"></script> <!-- M5：介面（紀錄紙開合、圖示提示、觀察日誌） -->
 </body>
 </html>

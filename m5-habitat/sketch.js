@@ -58,19 +58,13 @@ let sinsEnvGroup; // 七大罪專屬環境：廢墟監獄＋流氓街道
 let sinsLamps = []; // Zaun 化技燈（綠／琥珀閃爍）
 const LOVE_HOVER_Y = 5.0; // 愛懸浮高度（屋頂約 4.7：抬到屋頂以上，配合下方仰角鏡頭襯藍天）
 const LOVE_FOLLOW_RANGE = 68; // 可移動範圍半徑（住宅區整張圖）
-const LOVE_MOVE_SPEED = 7.0; // WASD 移動速度（單位/秒）
-const LOVE_RISE_SPEED = 4.5; // 空白鍵上升速度（單位/秒）
-const LOVE_SINK_SPEED = 3.5; // Shift 下降速度（單位/秒）
-const LOVE_MIN_Y = 1.0; // 最低懸浮（本體底不插地）
-const LOVE_MAX_Y = 16.0; // 最高懸浮
-let loveBaseY = LOVE_HOVER_Y; // 愛的基準高度（空白/Shift 調整，浮沉疊在上面）
+let loveBaseY = LOVE_HOVER_Y; // 愛的基準高度（浮沉疊在上面）
 let loveFollowInit = false; // 是否需要重設相機跟隨基準
 const loveCamOffset = new THREE.Vector3(0, -1.4, 9.5); // 相機相對愛的固定偏移（在下方微仰角：往下看背景永遠是地面會融成一片，仰角才襯藍天）
-const loveKeys = {}; // WASD 按鍵狀態
+const loveKeys = {}; // 按鍵狀態（移動視角用，見 view.js；2026-12-18 起不再用來操控愛）
 
-// 鍵盤偵測（僅「愛」使用）
+// 鍵盤偵測
 window.addEventListener('keydown', (e) => {
-  if (e.code === 'Space') e.preventDefault();
   loveKeys[e.key.toLowerCase()] = true;
 });
 window.addEventListener('keyup', (e) => {
@@ -5568,14 +5562,14 @@ const LOVE_LOW_TOP = 2.2;              // 車子、路邊雜物（小障礙物�
 
 let loveAgents = [];
 let loveCur = null;        // 目前「搬進全域變數」的是哪一隻
-let loveSelected = null;   // 被滑鼠點選的那隻（鏡頭放大跟隨＋鍵盤／按鈕操控）
+let loveSelected = null;   // 被滑鼠點選的那隻（鏡頭放大跟隨＋技能按鈕；牠照常過自己的生活）
 let loveAgentSeq = 0;
 let loveRespawnQueue = []; // 排隊等著出生的倒數秒數
 let loveCamBlend = 1;      // 鏡頭轉場進度（0→1）
 const loveCamFrom = new THREE.Vector3();
 const loveCamFromT = new THREE.Vector3();
-const LOVE_OVERVIEW_POS = new THREE.Vector3(0, 44, -66);  // 全景鏡頭位置（2026-12-18 使用者：預設視角轉 180 度 → 從 -Z 往 +Z 看，七大罪在遠處、競技場在右手邊）
-const LOVE_OVERVIEW_TARGET = new THREE.Vector3(0, 2, 0);
+const LOVE_OVERVIEW_POS = new THREE.Vector3(0, 38, -90);  // 全景鏡頭位置（2026-12-18 使用者：預設視角轉 180 度 → 從 -Z 往 +Z 看，七大罪在遠處、競技場在右手邊）
+const LOVE_OVERVIEW_TARGET = new THREE.Vector3(0, 15, 0);   // 鏡頭放平一點，遠處的山和天空才進得了畫面（加山之前是 (0,44,-66) 看 (0,2,0)）
 let loveHudT = 0;
 let loveRescueT = 0;
 
@@ -5716,12 +5710,11 @@ function selectLove(a) {
   if (a && (a.dead || a.dying)) a = null;
   if (a === loveSelected) return;
   loveSelected = a;
-  for (const k in loveKeys) loveKeys[k] = false;
   if (a) {
-    // 被玩家接手：取消牠原本的救援任務
-    if (a.ai.victim) { a.ai.victim.ai.rescuer = null; a.ai.victim = null; }
-    if (a.ai.state === 'rescue' || a.ai.state === 'hugging') a.ai.state = 'wander';
-    if (a.ai.partner) loveCancelShare(a); // 正在找同伴擁抱的話，兩隻都取消
+    // 從牠正面看過去；被房子擋住就換一個角度（view.js）
+    const p = a.group.position;
+    a.camOff = View.angle(p, new THREE.Vector3(Math.sin(a.heading || 0) * loveCamOffset.z, 1, Math.cos(a.heading || 0) * loveCamOffset.z)).clone();
+    a.camOff.y = loveCamOffset.y * Math.hypot(a.camOff.x, a.camOff.z) / loveCamOffset.z;
   }
   // 鏡頭轉場（從現在的位置滑過去）；放開時鏡頭停在原地，不飛回基地（【M5】view.js）
   loveCamFrom.copy(camera.position);
@@ -5729,6 +5722,26 @@ function selectLove(a) {
   loveCamBlend = a ? 0 : 1;
   loveRefreshBinding();
   loveRefreshHud(true);
+}
+
+// 技能按鈕：對被點選的那隻下指令。牠手邊的事先放下（正在救援、正要擁抱的，同伴也一起解除），做完再接回自己的生活
+const LOVE_FEED_SHOW = 10;   // 按「渴望覓食」後至少吸取幾秒（能量一按就滿，不然光線馬上就收了）
+function loveCommand(kind) {
+  const a = loveSelected;
+  if (!a || a.dead || a.dying) return;
+  const ai = a.ai;
+  if (ai.victim) { ai.victim.ai.rescuer = null; ai.victim = null; }
+  if (ai.state === 'rescue' || ai.state === 'hugging') ai.state = 'wander';
+  if (ai.partner) loveCancelShare(a);
+  loveWith(a, () => {
+    if (kind === 'hug') triggerLoveAssimilate();
+    else if (kind === 'burnout') { ai.feedT = 0; ai.visit = null; triggerLoveBurnout(); }
+    else {
+      triggerLoveFeed();
+      ai.feedT = isLoveFeeding ? LOVE_FEED_SHOW : 0;
+      if (ai.state === 'wander' || ai.state === 'forage') { ai.state = isLoveFeeding ? 'forage' : 'wander'; ai.retargetT = 0; }
+    }
+  });
 }
 
 // 光之擁抱抱滿時：救回身邊過度耗損的同伴
@@ -5792,11 +5805,11 @@ function loveRemoveAgent(a) {
 }
 
 // ---- 面對面分享擁抱：能量充足的同伴分能量給不足的那隻 ----
-// 找附近能量充足、正在閒逛、沒被玩家選到的同伴
+// 找附近能量充足、正在閒逛的同伴
 function loveFindDonor(a) {
   let best = null, bestD = LOVE_SHARE_RANGE;
   for (const h of loveAgents) {
-    if (h === a || h.dead || h.dying || h === loveSelected || h.ai.partner) continue;
+    if (h === a || h.dead || h.dying || h.ai.partner) continue;
     if (h.ai.state !== 'wander') continue;
     const e = h === loveCur ? loveEnergy : h.energy;
     if (e < LOVE_SHARE_DONOR_MIN) continue;
@@ -5857,32 +5870,6 @@ function loveEndShare(a) {
 function loveCancelShare(a) { loveWith(a, () => loveEndShare(a)); }
 function loveFinishShare(a) { loveCancelShare(a); }
 
-// ---- 玩家操控（被點選的那隻）：原本的 WASD／空白／Shift ----
-function loveMoveByKeys(dt) {
-  const moveDir = new THREE.Vector3(
-    (loveKeys['d'] ? 1 : 0) - (loveKeys['a'] ? 1 : 0),
-    0,
-    (loveKeys['s'] ? 1 : 0) - (loveKeys['w'] ? 1 : 0)
-  );
-  if (moveDir.lengthSq() > 0) {
-    moveDir.normalize();
-    // 取得鏡頭水平朝向，讓 W 往畫面深處走
-    const camForward = new THREE.Vector3();
-    camera.getWorldDirection(camForward);
-    camForward.y = 0;
-    camForward.normalize();
-    const camRight = new THREE.Vector3().crossVectors(camForward, new THREE.Vector3(0, 1, 0)).normalize();
-    const worldMove = new THREE.Vector3()
-      .addScaledVector(camForward, -moveDir.z)
-      .addScaledVector(camRight, moveDir.x);
-    loveGroup.position.addScaledVector(worldMove, LOVE_MOVE_SPEED * dt);
-  }
-  // 垂直移動：空白鍵上升、Shift 下降
-  if (loveKeys[' ']) loveBaseY += LOVE_RISE_SPEED * dt;
-  if (loveKeys['shift']) loveBaseY -= LOVE_SINK_SPEED * dt;
-  loveBaseY = Math.max(LOVE_MIN_Y, Math.min(LOVE_MAX_Y, loveBaseY));
-}
-
 // 角度插值（走最短的那一邊轉）
 function loveLerpAngle(from, to, k) {
   let d = to - from;
@@ -5926,7 +5913,7 @@ function loveResolveObstacles(p) {
   Bond.clampRange(p);
 }
 
-// ---- AI：沒被點選的愛自己生活 ----
+// ---- AI：每隻愛自己生活（被點選的也一樣）----
 function loveThink(a, t, dt) {
   const ai = a.ai;
   const p = loveGroup.position;
@@ -5939,12 +5926,17 @@ function loveThink(a, t, dt) {
     if (ai.state === 'recovering' && loveWingMode === 'normal') { ai.state = 'wander'; ai.retargetT = 0; }
   }
 
+  // 按了「渴望覓食」之後的倒數；時間到了人卻不在覓食（例如正在去競技場的路上）→ 收起光線
+  if (ai.feedT > 0) { ai.feedT -= dt; if (ai.feedT <= 0 && ai.state !== 'forage') setLoveFeeding(false); }
+
   let speed = 0;
   let desiredY = LOVE_HOVER_Y + a.hoverOff;
 
   switch (ai.state) {
     case 'wander': {
       loveEnergy = Math.max(0, loveEnergy - LOVE_DRAIN_PER_SEC * dt);
+      if (isLoveAssimilating) break;                                  // 按了「光之抱擁」：停在原地抱完再走
+      if (isLoveFeeding) { ai.state = 'forage'; ai.retargetT = 0; break; }
       if (loveEnergy < LOVE_HUNGRY_AT && !isLoveAssimilating) {
         const donor = Math.random() < LOVE_SHARE_CHANCE ? loveFindDonor(a) : null;
         if (Math.random() < LOVE_BURNOUT_CHANCE) {
@@ -5988,7 +5980,7 @@ function loveThink(a, t, dt) {
         else ai.target.copy(loveRandomOpenPoint(p, 20, false));
         ai.retargetT = 6 + Math.random() * 6;
       }
-      if (loveEnergy >= LOVE_FULL_AT) {
+      if (loveEnergy >= LOVE_FULL_AT && !(ai.feedT > 0)) {
         setLoveFeeding(false);
         ai.state = 'wander'; ai.retargetT = 0;
         new TWEEN.Tween(loveGroup.scale).to({ x: 1, y: 1, z: 1 }, 900).start(); // 擁抱後縮小的身體回復
@@ -5998,7 +5990,7 @@ function loveThink(a, t, dt) {
     case 'share': {
       // 面對面光之擁抱：兩隻互相飛向對方，碰面後一起張開翅膀抱住
       const o = ai.partner;
-      if (!o || o.dead || o.dying || o.ai.partner !== a || o === loveSelected) { loveCancelShare(a); break; }
+      if (!o || o.dead || o.dying || o.ai.partner !== a) { loveCancelShare(a); break; }
       ai.shareT += dt;
       const op = o.group.position;
       const d = Math.hypot(op.x - p.x, op.z - p.z);
@@ -6095,26 +6087,7 @@ function loveThink(a, t, dt) {
 
 // 每隻愛一幀的「移動」部分（身體動畫在 animate 裡照舊）
 function updateLoveAgentMotion(a, t, dt) {
-  if (a === loveSelected && !a.dying) {
-    loveMoveByKeys(dt);
-    // 被點選的那隻轉回正面朝鏡頭（鏡頭在牠的 +Z 方向）
-    a.heading = 0;
-    loveGroup.rotation.y = loveLerpAngle(loveGroup.rotation.y, 0, Math.min(1, dt * 4));
-    // 之前在救援的話把牠從救援任務中移除
-    if (a.ai.state === 'burnout') {
-      // 被點選時倒下也不會自己好，死亡倒數照算（同伴還是會來救）
-      a.ai.burnT += dt;
-      if (a.ai.burnT > LOVE_DEATH_TIME) loveStartDeath(a);
-    }
-    const downed = loveWingMode === 'shedding' || loveWingMode === 'shed';
-    if (downed && loveEnergy <= 0.1 && a.ai.state !== 'burnout') { a.ai.state = 'burnout'; a.ai.burnT = 0; }
-    if (!downed && a.ai.state === 'burnout') a.ai.state = 'recovering';
-    if (a.ai.state === 'recovering' && loveWingMode === 'normal') a.ai.state = 'wander';
-    if (a.ai.state === 'forage' && !isLoveFeeding) a.ai.state = 'wander';
-    if (a.ai.state === 'visit') { a.ai.state = 'wander'; a.ai.visit = null; }   // 【M5】使用者接手：取消原本的行程
-  } else {
-    loveThink(a, t, dt);
-  }
+  loveThink(a, t, dt);
   loveResolveObstacles(loveGroup.position);
   // 懸浮浮沉（倒下時幾乎不動）
   const bob = a.ai.state === 'burnout' ? 0.04 : 0.18;
@@ -6135,11 +6108,8 @@ function loveSeparate() {
       if (d > 0.001 && d < LOVE_SEPARATION && Math.abs(pa.y - pb.y) < 3) {
         const push = (LOVE_SEPARATION - d) * 0.5;
         const nx = dx / d, nz = dz / d;
-        // 被點選的那隻由玩家控制，不被推
-        const wa = A === loveSelected ? 0 : (B === loveSelected ? 2 : 1);
-        const wb = B === loveSelected ? 0 : (A === loveSelected ? 2 : 1);
-        pa.x -= nx * push * wa; pa.z -= nz * push * wa;
-        pb.x += nx * push * wb; pb.z += nz * push * wb;
+        pa.x -= nx * push; pa.z -= nz * push;
+        pb.x += nx * push; pb.z += nz * push;
       }
     }
   }
@@ -6155,7 +6125,7 @@ function updateLovePopulation(t, dt) {
       if (v.dead || v.dying || v.ai.state !== 'burnout' || v.ai.rescuer) continue;
       let best = null, bestD = LOVE_NOTICE_RANGE;
       for (const h of loveAgents) {
-        if (h === v || h.dead || h.dying || h === loveSelected) continue;
+        if (h === v || h.dead || h.dying) continue;
         if (h.ai.state !== 'wander' && h.ai.state !== 'forage') continue;
         if (h.energy < 0.4) continue; // 自己都快不行了，救不了
         const d = h.group.position.distanceTo(v.group.position);
@@ -6196,7 +6166,7 @@ function loveRefreshHud(full) {
   if (full) document.getElementById('panel-title').innerText = sel ? '愛・行為與能量指令' : '愛・先點選一隻才能下指令';
   if (sel) {
     if (full) {
-      hoverHintText.innerHTML = '<span class="kbd">W</span><span class="kbd">A</span><span class="kbd">S</span><span class="kbd">D</span> 移動 ｜ <span class="kbd">空白</span> 上升 ｜ <span class="kbd">Shift</span> 下降 ｜ <b>點任何生物</b>：飛過去跟著牠';
+      hoverHintText.innerHTML = '<b>下方按鈕</b>：讓這隻愛做動作 ｜ <b>移動視角或按 Esc</b>：放開牠 ｜ <b>點任何生物</b>：飛過去跟著牠';
       loveWith(sel, updateLoveEnergyUI);
     }
     if (sel.ai.state === 'burnout') {
@@ -6211,7 +6181,7 @@ function loveRefreshHud(full) {
     return;
   }
   // 沒選任何一隻：顯示整個族群的狀況
-  if (full) hoverHintText.innerHTML = '<b>點任何生物</b>：飛過去跟著牠（愛可以操控）｜ 點上方角色欄：回到牠們的基地';
+  if (full) hoverHintText.innerHTML = '<b>點任何生物</b>：飛過去跟著牠｜ 點左邊的物種圖示：回到牠們的基地';
   const live = loveAgents.filter((a) => !a.dead && !a.dying);
   const feeding = live.filter((a) => a.ai.state === 'forage').length;
   const down = live.filter((a) => a.ai.state === 'burnout').length;
@@ -6237,19 +6207,18 @@ function updateLoveCamera(dt) {
     loveCamBlend = Math.min(1, loveCamBlend + dt / 1.2);
     const k = loveCamBlend, e = k * k * (3 - 2 * k);
     const tgt = sel ? sel.group.position : LOVE_OVERVIEW_TARGET;
-    const pos = sel ? sel.group.position.clone().add(loveCamOffset.set(0, -1.4, 9.5)) : LOVE_OVERVIEW_POS;
+    const pos = sel ? sel.group.position.clone().add(sel.camOff) : LOVE_OVERVIEW_POS;
     camera.position.lerpVectors(loveCamFrom, pos, e);
     controls.target.lerpVectors(loveCamFromT, tgt, e);
     if (sel) sel.camPrev.copy(sel.group.position);
     return;
   }
   if (sel) {
-    // 愛移動多少，相機就跟著平移多少（使用者還是可以拖曳繞著牠轉）
-    const p = sel.group.position;
-    camera.position.x += p.x - sel.camPrev.x;
-    camera.position.z += p.z - sel.camPrev.z;
-    controls.target.copy(p);
-    sel.camPrev.copy(p);
+    // 愛移動多少，相機就跟著平移多少，慢半拍才不會跟著浮沉晃（使用者還是可以拖曳繞著牠轉）
+    const c = sel.camPrev, px = c.x, py = c.y, pz = c.z;
+    c.lerp(sel.group.position, 1 - Math.exp(-5 * dt));
+    camera.position.x += c.x - px; camera.position.y += c.y - py; camera.position.z += c.z - pz;
+    controls.target.copy(c);
   }
 }
 
@@ -7100,7 +7069,13 @@ function updateVoidRunes(frameDelta) {
 // -------------------------------------------------------------
 function buildVoidCreature() {
   voidGroup = new THREE.Group();
-  scene.add(voidGroup);
+  // 【M5】虛無住在深山的空地（nature.js 的 BASIN）。位置和大小放在外面這一層，原本的震動、壓扁、鼓起動畫都不用改
+  const home = new THREE.Group();
+  home.name = 'voidHome';
+  home.position.set(Nature.BASIN.x, Nature.BASIN.y + 5.8 * VOID_SCALE, Nature.BASIN.z);
+  home.scale.setScalar(VOID_SCALE);
+  home.add(voidGroup);
+  scene.add(home);
 
   const coreGeo = new THREE.SphereGeometry(1.2, 32, 32);
   const coreMat = new THREE.MeshStandardMaterial({
@@ -7251,7 +7226,7 @@ function buildVoidCreature() {
   vGeometry.setAttribute('position', new THREE.BufferAttribute(voidParticlePositions, 3));
   const vMaterial = new THREE.PointsMaterial({
     color: 0x38bdf8,
-    size: 0.12,
+    size: 0.12 * VOID_SCALE,
     transparent: true,
     opacity: 0.65,
     blending: THREE.AdditiveBlending,
@@ -7343,6 +7318,16 @@ function buildVoidTesseract() {
     16
   );
 
+  // FIXED-037: 超立方體原本關掉深度測試（才看得到球內部）→ 放進山裡會穿過整座山被看到
+  //   改成開著測試，但比較深度時當作離鏡頭近一點：蓋得過自己的球，蓋不過前面的山
+  [voidTesseractCore, voidTesseractHalo, voidTesseractJoints].forEach((m) => {
+    m.material.depthTest = true; m.material.depthWrite = false;
+    m.material.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+        vec4 nearer = projectionMatrix * vec4(mvPosition.xyz * max(0.05, 1.0 - ${(3 * VOID_SCALE).toFixed(1)} / length(mvPosition.xyz)), 1.0);
+        gl_Position.z = nearer.z / nearer.w * gl_Position.w;`);
+    };
+  });
   voidTesseractCore.renderOrder = 10;
   voidTesseractHalo.renderOrder = 11;
   voidTesseractJoints.renderOrder = 12;
@@ -8574,7 +8559,8 @@ function sinsAtHome(b) { return inSinsHome(b.x + SINS_ORIGIN.x, b.z + SINS_ORIGI
 function sinsInside(b) { return b.z >= SINS_BOUND.z0 && sinsAtHome(b); }       // 已經走進老家的格子地圖裡
 let shameWorld = null;
 // 愛、七大罪、羞恥現在住在同一張地圖：切到這三個分頁都要一起顯示、一起活動（虛無還是獨立場景）
-function inWorld() { return currentSpecies === 'love' || currentSpecies === 'sins' || currentSpecies === 'shame'; }
+function inWorld() { return true; }   // 2026-12-18 虛無搬進深山之後，四個物種都在同一張大地圖上
+const VOID_SCALE = 2.2;               // 虛無在大地圖上的大小（使用者：大一點）
 const SINS_CELL = 0.5;
 const SINS_PERSONAL = 0.75;   // 兩隻之間最少保持「半徑和」的幾成（半徑已含透明的光暈，0.75 時實體不會碰到）
 let sinsGrid = null, sinsGW = 0, sinsGH = 0;
@@ -9792,8 +9778,7 @@ function flashVoidCore(power = 1) {
     }));
     voidFlash.renderOrder = 999;
     voidGroup.add(voidFlash);
-    voidFlashLight = new THREE.PointLight(0xe9d5ff, 0, 40);
-    voidGroup.add(voidFlashLight);
+    voidFlashLight = { intensity: 0 };   // 【M5】只記亮度，由 world.js 加到牠旁邊那盞燈上（中途多一盞燈，整張地圖的材質都要重算，會頓一下）
   }
   const up = TWEEN.Easing.Quadratic.Out, down = TWEEN.Easing.Cubic.In;
   const peak = (obj, key, max, upMs, downMs) => {
@@ -9902,9 +9887,9 @@ function spawnVoidShockwave(hex, maxScale = 16, ms = 750, delay = 0) {
     ring.renderOrder = 998;
     voidGroup.getWorldPosition(ring.position);
     ring.quaternion.copy(camera.quaternion);
-    ring.scale.setScalar(1.5);
+    ring.scale.setScalar(1.5 * VOID_SCALE);
     scene.add(ring);
-    new TWEEN.Tween(ring.scale).to({ x: maxScale, y: maxScale, z: 1 }, ms).easing(TWEEN.Easing.Cubic.Out).start();
+    new TWEEN.Tween(ring.scale).to({ x: maxScale * VOID_SCALE, y: maxScale * VOID_SCALE, z: 1 }, ms).easing(TWEEN.Easing.Cubic.Out).start();
     new TWEEN.Tween(ring.material).to({ opacity: 0 }, ms).easing(TWEEN.Easing.Quadratic.In).onComplete(() => {
       scene.remove(ring); ring.geometry.dispose(); ring.material.dispose();
     }).start();
@@ -9978,7 +9963,7 @@ function performVoidTeleport() {
     controls.autoRotate = false; // 二維紙片停在原地，可自由繞到側面看薄片
 
     // 快照當下鏡頭方向：壓扁的同時把平面轉正面向你，之後就不再追蹤鏡頭
-    voidFlatLook.position.copy(voidGroup.position);
+    voidGroup.getWorldPosition(voidFlatLook.position);
     voidFlatLook.lookAt(camera.position);
     voidFlatFaceQ.copy(voidFlatLook.quaternion);
 
@@ -10934,7 +10919,7 @@ function applyLoveDaylight() {
 // stay＝鏡頭留在原地（【M5】點到別種生物時用；點上方角色欄則一定回到那個物種的基地）
 function setSpecies(species, stay) {
   View.stop();
-  if (species !== 'love' && loveSelected) selectLove(null);   // 【M5】離開愛的分頁就放開牠，不然 WASD 還會帶著牠走
+  if (species !== 'love' && loveSelected) selectLove(null);   // 【M5】離開愛的分頁就放開牠
   currentSpecies = species;
   // 生物叫聲：愛（溫和鳩鳴＋水滴）與虛無（人聲＋大水）各自只在自己在場時才叫
   if (typeof LoveVoice !== 'undefined') LoveVoice.setActive(species === 'love');
@@ -10960,7 +10945,6 @@ function setSpecies(species, stay) {
   // 隱藏全部
   loveAgents.forEach((a) => { if (a.group) a.group.visible = false; });
   shameAgents.forEach((a) => { a.group.visible = false; });
-  voidGroup.visible = false;
   if (sinsGroup) sinsGroup.visible = false;
   if (loveEnvGroup) loveEnvGroup.visible = false;
   if (shameEnvGroup) shameEnvGroup.visible = false;
@@ -10995,7 +10979,7 @@ function setSpecies(species, stay) {
   promptBox.style.display = 'none';
 
   // 【M5 大地圖】愛、七大罪、羞恥同一張地圖：三個分頁都把三區一起顯示（分頁只決定鏡頭、光線與資訊面板）
-  if (species === 'love' || species === 'sins' || species === 'shame') {
+  if (inWorld()) {
     loveAgents.forEach((a) => { if (a.group) a.group.visible = true; });
     if (loveEnvGroup) loveEnvGroup.visible = true;
     if (sinsGroup) sinsGroup.visible = true;
@@ -11004,7 +10988,6 @@ function setSpecies(species, stay) {
     if (shameEnvGroup) shameEnvGroup.visible = true;
   }
   if (typeof Ecology !== 'undefined') Ecology.onSpecies(species);
-  if (typeof World !== 'undefined') World.onSpecies(species);
 
   if (species === 'love') {
     loveAgents.forEach((a) => { if (a.group) a.group.visible = true; });
@@ -11091,8 +11074,8 @@ function setSpecies(species, stay) {
     if (mainLight) mainLight.color.setHex(0x7c3aed);
     if (backLight) backLight.color.setHex(0x06b6d4);
 
-    // 離開再回來仍記得二維狀態：紙片時不自動旋轉，按鈕文字同步
-    controls.autoRotate = !isVoidFlat;
+    // 離開再回來仍記得二維狀態：按鈕文字同步（要不要自動旋轉由 view.js 決定）
+    if (!stay) View.toVoid();
     syncVoidTeleportBtn();
     voidStateText.innerText = isVoidFlat ? "二維形態・世界失去厚度，只剩平面輪廓" : "平穩呼吸・殘影共鳴中";
   } else if (species === 'sins') {
@@ -11146,11 +11129,10 @@ function setupUI() {
   if (tabSins) tabSins.addEventListener('click', () => setSpecies('sins'));
 
   // [愛 按鈕]
-  // 多隻愛：按鈕只操控「被點選的那隻」
-  const onSelectedLove = (fn) => () => { if (loveSelected) loveWith(loveSelected, fn); };
-  document.getElementById('btn-love-assimilate').addEventListener('click', onSelectedLove(triggerLoveAssimilate));
-  document.getElementById('btn-love-feed').addEventListener('click', onSelectedLove(triggerLoveFeed));
-  document.getElementById('btn-love-burnout').addEventListener('click', onSelectedLove(triggerLoveBurnout));
+  // 多隻愛：按鈕只對「被點選的那隻」生效
+  document.getElementById('btn-love-assimilate').addEventListener('click', () => loveCommand('hug'));
+  document.getElementById('btn-love-feed').addEventListener('click', () => loveCommand('feed'));
+  document.getElementById('btn-love-burnout').addEventListener('click', () => loveCommand('burnout'));
 
   // [羞恥 按鈕]
   // 指令對五隻一起生效
@@ -11223,8 +11205,7 @@ function setupUI() {
       View.release();
       shameOverviewCam();
     } else {
-      new TWEEN.Tween(camera.position).to({ x: 0, y: 2.5, z: 15 }, 800).easing(TWEEN.Easing.Cubic.Out).start();
-      new TWEEN.Tween(controls.target).to({ x: 0, y: 0, z: 0 }, 800).easing(TWEEN.Easing.Cubic.Out).start();
+      View.toVoid();
     }
   });
 }
@@ -11270,7 +11251,7 @@ function animate() {
     for (const la of loveAgents.slice()) {
     if (la.dead) continue;
     loveUse(la);
-    // 移動：被點選的那隻吃 WASD，其他隻自己生活（避開房子、覓食、救援）
+    // 移動：每隻都自己生活（避開房子、覓食、救援）
     updateLoveAgentMotion(la, elapsedTime, frameDelta);
     if (la.dead || !loveGroup) continue;
 
@@ -11431,7 +11412,8 @@ function animate() {
   if (inWorld()) {
     updateShamePopulation(elapsedTime, frameDelta);   // 【羞恥】族群（【M5】大地圖：不論在哪個分頁都照常活動）
 
-  } else if (currentSpecies === 'void') {
+  }
+  if (voidGroup.visible) {   // 【M5】鏡頭在附近才動（由 world.js 決定看不看得到）
     // 【虛無】呼吸與幾何運動
     const breathe = Math.sin(elapsedTime * 1.8) * 0.08 + 1.0;
     if (!isVoidActionRunning) {
