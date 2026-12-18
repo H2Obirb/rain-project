@@ -4,7 +4,7 @@
 > 每一行原始碼只要有 `FIXED-` / `TODO-` / `BUG-` 標記，就會出現在下面。
 > 改完程式 → 跑一次 `npm run fix-status` → 這張表就是最新的真相。
 
-> 最後更新：2026-12-18 16:28（由 `tools/fix-tracker.js` 產生）
+> 最後更新：2026-12-18 16:34（由 `tools/fix-tracker.js` 產生）
 
 ## 一覽
 

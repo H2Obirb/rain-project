@@ -601,7 +601,7 @@ function loveBlocked(x, z, margin) {
 // -------------------------------------------------------------
 // 2. 構建「愛 (Love)」- 強同化・燃燒心核・展翼擁抱
 // -------------------------------------------------------------
-// 愛的專屬環境：人類消失 5000 年後的美國住宅區廢墟（白天・晴天・柔光）
+// 愛的專屬環境：人類消失 500 年後的美國住宅區廢墟（白天・晴天・柔光）
 function buildLoveEnvironment() {
   loveEnvGroup = new THREE.Group();
   loveEnvGroup.visible = false;
@@ -4672,7 +4672,7 @@ function buildLoveCreature() {
   loveWings.push(buildLoveWing(-1, featherGeo, flightMat, covertMat));
 
   // C. 覓食匯流微粒群 (Emotion Foraging Particle Swarm)
-  // 象徵 5000 年後渴望吸收的人類詩歌、誓言與情感結晶
+  // 象徵 500 年後渴望吸收的人類詩歌、誓言與情感結晶
   const pCount = 800;
   const pGeoBuffer = new THREE.BufferGeometry();
   const pPositions = new Float32Array(pCount * 3);
@@ -11015,7 +11015,7 @@ function setSpecies(species, stay) {
 
     categoryBadge.innerText = "正・正向情緒陣營";
     speciesTitle.innerHTML = '<span>愛（LOVE）</span>';
-    speciesSubtitle.innerText = "人類消失 5000 年後 ｜ 強效同化・生命熾熱燃燒與共鳴之核";
+    speciesSubtitle.innerText = "人類消失 500 年後 ｜ 強效同化・生命熾熱燃燒與共鳴之核";
     document.getElementById('panel-title').innerText = "愛・行為與能量指令";
     hoverHintText.innerHTML = '<svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v2H4zm0 14h16v2H4zM2 6h2v12H2zm18 0h2v12h-2zM8 9h2v6H8z"/><path d="M6 11h6v2H6zm8-2h2v2h-2zm2 4h2v2h-2z"/></svg> <span class="kbd">W</span><span class="kbd">A</span><span class="kbd">S</span><span class="kbd">D</span> 跟著愛時帶牠飛 ｜ <span class="kbd">空白</span> 上升 ｜ <span class="kbd">Shift</span> 下降';
 
@@ -11046,7 +11046,7 @@ function setSpecies(species, stay) {
     promptBox.style.display = 'flex';
     categoryBadge.innerText = "反・負面情緒陣營";
     speciesTitle.innerHTML = '<span>羞恥（SHAME）</span>';
-    speciesSubtitle.innerText = "人類消失 5000 年後 ｜ 視覺迴避與脆弱防禦之核";
+    speciesSubtitle.innerText = "人類消失 500 年後 ｜ 視覺迴避與脆弱防禦之核";
     document.getElementById('panel-title').innerText = "羞恥行為指令";
     hoverHintText.innerHTML = '<svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v2H9zM7 6h2v2H7zm8 0h2v2h-2zm4-2h2v2h-2zm2-2h2v2h-2zM0 10h3v2H0zm21 0h3v2h-3zM3 4h2v2H3zM1 2h2v2H1zm6 12h2v2H7zm8 0h2v2h-2zM5 8h2v6H5zm12 0h2v6h-2zm-8 8h6v2H9zm0 4h6v2H9zm0-2h2v2H9zm4 0h2v2h-2zM11 0h2v3h-2z"/></svg> <b>游標靠近</b>：它默默逃開｜<b>碰到本體</b>：自我瓦解';
 
@@ -11069,7 +11069,7 @@ function setSpecies(species, stay) {
 
     categoryBadge.innerText = "中立・概念遺忘陣營";
     speciesTitle.innerHTML = '<span>虛無（VOID）</span>';
-    speciesSubtitle.innerText = "人類消失 5000 年後 ｜ 秩序、平靜、遺忘與中立之核";
+    speciesSubtitle.innerText = "人類消失 500 年後 ｜ 秩序、平靜、遺忘與中立之核";
     document.getElementById('panel-title').innerText = "虛無行為指令";
     hoverHintText.innerHTML = '<svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v2H9zM7 6h2v2H7zm8 0h2v2h-2zm4-2h2v2h-2zm2-2h2v2h-2zM0 10h3v2H0zm21 0h3v2h-3zM3 4h2v2H3zM1 2h2v2H1zm6 12h2v2H7zm8 0h2v2h-2zM5 8h2v6H5zm12 0h2v6h-2zm-8 8h6v2H9zm0 4h6v2H9zm0-2h2v2H9zm4 0h2v2h-2zM11 0h2v3h-2z"/></svg> <b>點擊指令</b>：可測試虛無 3 大動態能力';
 
