@@ -106,7 +106,7 @@ let shameAgents = [];             // 羞恥族群（每隻自己的狀態都在�
 let shameInkPool = null;          // 預先畫好的塗鴉線條
 const shameMet = {};              // 哪兩隻正處於「相遇中」
 let shameHudT = 0;
-const SHAME_POP = 5;              // 族群數量
+const SHAME_POP = 8;              // 族群數量
 const SHAME_SCALE = 0.5;          // 縮小成原本的一半
 const SHAME_ARENA_A = 12.5, SHAME_ARENA_B = 16.0;  // 可活動的橢圓範圍（場地 14 × 17.5，扣掉身體半徑）；A＝東西向、B＝南北向（M5 把競技場轉了 90°，長邊變南北向）
 const SHAME_TREE_SCALE = 1.35;    // 場內野樹的放大倍率
@@ -289,6 +289,7 @@ window.addEventListener('DOMContentLoaded', () => {
   setSpecies('love'); // 預設展示「愛」
   // [TEMP-TEST] hash 直達切換（截圖驗證用，驗完移除）
   { const h = location.hash.replace('#',''); if (['love','shame','void','sins'].includes(h)) setSpecies(h); }
+  if (!window.__noBatch) Batch.init();   // 【M5】不會動的零件打包在一起畫（batch.js）；要排在量路、打反光都做完之後
   animate();
 });
 
@@ -6080,6 +6081,7 @@ function loveThink(a, t, dt) {
     p.z += Math.cos(a.heading) * step;
   }
 
+  desiredY += Nav.groundY(p.x, p.z);   // 【M5】河岸、樹林的地有高低
   const ySpeed = ai.state === 'dying' ? 0.6 : (ai.state === 'burnout' ? 0.5 : 0.9);
   loveBaseY += (desiredY - loveBaseY) * Math.min(1, dt * ySpeed);
   loveGroup.rotation.y = loveLerpAngle(loveGroup.rotation.y, a.heading, Math.min(1, dt * 3));
@@ -6232,7 +6234,7 @@ function buildShameCreature() {
   buildShameHazards();
 }
 
-// 塗鴉線條池：5 隻 × 64 筆，若每筆重畫都重建 TubeGeometry 會卡 → 先畫好一批，重畫時換一條來用
+// 塗鴉線條池：8 隻 × 64 筆，若每筆重畫都重建 TubeGeometry 會卡 → 先畫好一批，重畫時換一條來用
 function buildShameInkPool() {
   shameInkPool = { thin: [], thick: [] };
   for (let i = 0; i < 72; i++) {
@@ -10881,7 +10883,7 @@ function refreshShameHud() {
   shameStateText.classList.toggle('ashamed', c('burst') + c('flush') > 0);
 }
 
-// 全景鏡頭：五隻都在畫面裡
+// 全景鏡頭：全部都在畫面裡
 function shameOverviewCam() {
   const o = SHAME_ORIGIN;   // 從敞開的那一面（+X，住宅區那側）看進去
   new TWEEN.Tween(camera.position).to({ x: o.x + 24, y: 15, z: o.z }, 900).easing(TWEEN.Easing.Cubic.Out).start();
@@ -11658,6 +11660,7 @@ function animate() {
     }
 
     if (typeof SinGait !== 'undefined') SinGait.update(frameDelta);   // 【M5】走路的身體動作（gait.js；排在各自的常態動作之後）
+    Ecology.onGround(frameDelta);   // 【M5】走到城外時踩在地面上
 
     // 罪孽狂宴：七隻各自的 5 秒編舞（蓋在上面各自的常態動作之上）
     if (isSinsFrenzy) { applySinsFrenzyChoreo(); clampSinsFrenzy(); }
@@ -11693,5 +11696,6 @@ function animate() {
   }
 
   View.update(frameDelta);   // 【M5】鏡頭：自由移動、跟著羞恥、不跑出地圖
+  Batch.update();   // 【M5】羽毛、玻璃排好先後（batch.js）
   renderer.render(scene, camera);
 }

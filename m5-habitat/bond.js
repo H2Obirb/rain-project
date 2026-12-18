@@ -25,6 +25,8 @@ const Bond = (function () {
     LONGING: 85,                   // 愛大約多久會想去一次（秒）
     WAIT: [35, 60],                // 一次待多久（秒）
     CURIO: 130,                    // 愛大約多久會想往七大罪區那頭飛一次（秒）
+    OUTDOOR: 300,                  // 愛大約多久會想去河邊或樹林一次（秒；同時最多一隻）
+    OUTSTAY: [35, 80],             // 在那裡待多久（秒）
     STRAY: [45, 100],              // 在七大罪區待多久（秒）
   };
   const rnd = (a, b) => a + Math.random() * (b - a), clamp = THREE.MathUtils.clamp;
@@ -32,29 +34,32 @@ const Bond = (function () {
   const log = (m) => { if (typeof Ecology !== 'undefined' && Ecology.log) Ecology.log(m); };
   const said = {};                 // 同一種觀察筆記不要一直重複
   function note(key, gap, arr) { const t = clock.getElapsedTime(); if (said[key] && t - said[key] < gap) return; said[key] = t; log(pick(arr)); }
-  const GATE = { x: SHAME_ORIGIN.x + 13.5, z: 0 }, CITY = { x: -42, z: 0 }, CITY_N = { x: 0, z: 42 };   // 競技場的入口通道；回住宅區的兩個路口（競技場那頭、七大罪那頭）
+  const GATE = { x: SHAME_ORIGIN.x + 13.5, z: 0 }, CITY = { x: -42, z: 0 }, CITY_N = { x: 0, z: 42 }, CITY_E = { x: 42, z: 0 }, CITY_S = { x: 0, z: -42 };   // 競技場的入口通道；回住宅區的兩個路口（競技場那頭、七大罪那頭）
   const _v = new THREE.Vector3();
 
   // ---------- 愛 ----------
   function mind(a) {
-    if (!a.bond) a.bond = { longing: rnd(0.1, 0.8), patience: rnd(0.35, 0.8), curio: rnd(0, 0.9), v: 0, px: a.group.position.x, pz: a.group.position.z, glow: false, touched: null };
+    if (!a.bond) a.bond = { longing: rnd(0.1, 0.8), patience: rnd(0.35, 0.8), curio: rnd(0, 0.9), air: rnd(0, 0.9), v: 0, px: a.group.position.x, pz: a.group.position.z, glow: false, touched: null };
     return a.bond;
   }
   const trustOf = (s, a) => (s.trust && s.trust[a.id]) || 0;
   const inSins = (p) => p.z > 72;                              // 在七大罪區（或出口巷子裡）
-  const outside = (p) => inArenaSide(p.x, p.z) || inSins(p);               // 離開住宅區了（往競技場的路、競技場、七大罪區）
+  const outside = (p) => inArenaSide(p.x, p.z) || inSins(p) || Nav.inWild(p.x, p.z);               // 離開住宅區了（往競技場的路、競技場、七大罪區）
   // 愛飛得到的範圍：住宅區大圓＋往競技場的路＋競技場裡面＋出口巷子＋七大罪區
   //   pad＝離邊界多遠；巷子前後兩端互相重疊，所以南北向的 pad 最多只算 1
   //   第一個＝大街往西、直直通進競技場缺口的路
-  const NORTH = [[SHAME_ORIGIN.x + 5, 0, -8, 8], [-8, 8, 0, 80], [0, 6.8, 76, 88], [SINS_BOUND.x0, SINS_BOUND.x1, SINS_ORIGIN.z + SINS_BOUND.z0, SINS_ORIGIN.z + SINS_BOUND.z1]];
+  const NORTH = [[SHAME_ORIGIN.x + 5, 0, -8, 8], [-8, 8, 0, 80], [0, 6.8, 76, 88], [SINS_BOUND.x0, SINS_BOUND.x1, SINS_ORIGIN.z + SINS_BOUND.z0, SINS_ORIGIN.z + SINS_BOUND.z1],
+    [60, 92, -8, 8], [-8, 8, -92, -60]];                                     // 往東出城到河邊、往南出城到樹林
   function inRange(x, z, pad) {
     if (Math.hypot(x, z) <= LOVE_FOLLOW_RANGE - pad) return true;
+    if (Nav.state(x, z) === 1) return true;                                  // 河岸、樹林
     for (const b of NORTH) if (x > b[0] + pad && x < b[1] - pad && z > b[2] + Math.min(pad, 1) && z < b[3] - Math.min(pad, 1)) return true;
     return Math.hypot((x - SHAME_ORIGIN.x) / (SHAME_ARENA_A + 1 - pad), (z - SHAME_ORIGIN.z) / (SHAME_ARENA_B + 1 - pad)) <= 1;
   }
   function clampRange(p) {
     if (inRange(p.x, p.z, 0)) return;
-    const c = [];
+    const c = [], open = Nav.state(p.x, p.z) && Nav.nearOpen(p.x, p.z);
+    if (open) c.push([open.x, open.z]);                                      // 在河邊或坡上踩過頭：退回最近的空地
     const d = Math.hypot(p.x, p.z) || 1;
     c.push([p.x / d * LOVE_FOLLOW_RANGE, p.z / d * LOVE_FOLLOW_RANGE]);
     const ex = (p.x - SHAME_ORIGIN.x) / (SHAME_ARENA_A + 1), ez = (p.z - SHAME_ORIGIN.z) / (SHAME_ARENA_B + 1), e = Math.max(1, Math.hypot(ex, ez));
@@ -81,6 +86,17 @@ const Bond = (function () {
       if (dest) {
         begin(a, 'stray'); Object.assign(a.ai.visit, { stray: true, dest, stay: rnd(CFG.STRAY[0], CFG.STRAY[1]), look: 0, seen: 0 });
         log(pick(['一隻愛離開了街道，往七大罪住的那頭飛去', '工業區的霧裡有東西在動，一隻愛飛過去看']));
+        return true;
+      }
+    }
+    // 到河邊、樹林裡走走：不為了誰
+    m.air += dt / CFG.OUTDOOR * rnd(0.4, 1.6);
+    if (m.air >= 1 && loveEnergy > 0.7 && !loveAgents.some((o) => o !== a && !o.dead && o.ai.visit && o.ai.visit.place)) {
+      const place = Math.random() < 0.5 ? 'river' : 'wood', dest = Nav.spot(1.9, place);
+      m.air = 0;
+      if (dest) {
+        begin(a, 'outdoor'); Object.assign(a.ai.visit, { place, dest, stay: rnd(CFG.OUTSTAY[0], CFG.OUTSTAY[1]), look: 0, seen: 0 });
+        log(place === 'river' ? pick(['一隻愛離開街道，往東邊的河飛去', '一隻愛聽見水聲，慢慢飛出了住宅區']) : pick(['一隻愛飛出住宅區，往南邊的樹林去了', '一隻愛離開街道，朝樹林的方向飛去']));
         return true;
       }
     }
@@ -128,6 +144,28 @@ const Bond = (function () {
     if (follow(a, p, v.dest, dt)) { v.look = rnd(2, 7); v.flee = false; return 0; }
     return v.flee ? 3.6 : inside ? 1.9 : 4;
   }
+  // 在河邊、樹林裡：飛一小段、停下來看一陣子、再換個地方
+  function outdoorTick(a, p, v, dt) {
+    const there = Nav.inWild(p.x, p.z);
+    if (there) v.seen += dt;
+    if (v.seen > v.stay || v.t > 240) { v.phase = 'leave'; v.t = 0; v.path = null; return 0; }
+    if (v.look > 0) {
+      v.look -= dt;
+      if (v.place === 'river') a.heading = loveLerpAngle(a.heading, Math.PI / 2, Math.min(1, dt * 0.8));   // 面向河
+      if (v.look <= 0) {
+        let best = null;                     // 下一個點挑近的，不要每次都橫越整片樹林
+        for (let i = 0; i < 4; i++) { const q = Nav.spot(1.9, v.place); if (!q) continue; const d = Math.abs(Math.hypot(q.x - p.x, q.z - p.z) - 14); if (!best || d < best.d) best = { x: q.x, z: q.z, d }; }
+        v.dest = best || v.dest; v.path = null;
+      }
+      return 0;
+    }
+    if (follow(a, p, v.dest, dt)) {
+      v.look = rnd(5, 14);
+      note(v.place, 60, v.place === 'river' ? ['愛停在河岸上，看著水從面前流過去', '愛飛到了河邊，光映在水面上'] : ['愛在樹林裡停了下來，光落在樹幹之間', '愛低低地穿過樹林，翅膀收得很小心']);
+      return 0;
+    }
+    return there ? 2 : 4;
+  }
   // 救援：倒下的同伴在別的生態系時，直直飛過去會撞牆 → 每隔幾秒照地圖找一次路。回傳 false＝不需要
   function rescueRoute(a, p, q, dt) {
     if ((!outside(p) && !outside(q)) || Math.hypot(p.x - q.x, p.z - q.z) < 4) return false;
@@ -158,6 +196,7 @@ const Bond = (function () {
     if (v.phase !== 'leave' && v.phase !== 'sorry' && loveEnergy < 0.38) { v.phase = 'leave'; v.t = 0; v.path = null; }
 
     if (v.phase === 'stray') speed = strayTick(a, p, v, dt);
+    else if (v.phase === 'outdoor') speed = outdoorTick(a, p, v, dt);
     else if (v.phase === 'go') {
       speed = 4;
       if (follow(a, p, GATE, dt)) {
@@ -210,9 +249,9 @@ const Bond = (function () {
       }
     } else {                               // leave：回住宅區
       speed = 3;
-      if (!v.home) v.home = inSins(p) ? CITY_N : CITY;                        // 從哪一頭出去的，就從哪一頭回來
+      if (!v.home) v.home = inSins(p) ? CITY_N : Nav.inWild(p.x, p.z) ? (p.x > 60 ? CITY_E : CITY_S) : CITY;                        // 從哪一頭出去的，就從哪一頭回來
       if (follow(a, p, v.home, dt) || v.t > 120) {
-        m.longing = rnd(0, 0.25); m.touched = null;
+        if (!v.place) { m.longing = rnd(0, 0.25); m.touched = null; }
         ai.state = isLoveFeeding ? 'forage' : 'wander'; ai.retargetT = 0; ai.visit = null;
       }
     }

@@ -16,7 +16,7 @@
 // 座標：羞恥的 group.position 一律是競技場區內座標（世界 = 區內 + SHAME_ORIGIN），出門在外也一樣。
 // =============================================================
 const Kin = (function () {
-  const CFG = { OUT_MAX: 2, OUT_GAP: [12, 30], REST: [45, 90], HIDE: [50, 160], SIGHT: 14, PRIDE_SIGHT: 34, SHELTER: 6.5 };
+  const CFG = { OUT_MAX: 3, OUT_GAP: [12, 30], REST: [45, 90], HIDE: [50, 160], SIGHT: 14, PRIDE_SIGHT: 34, SHELTER: 6.5 };
   const rnd = (a, b) => a + Math.random() * (b - a), clamp = THREE.MathUtils.clamp, pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
   const said = {};
   function note(key, gap, arr) { const t = clock.getElapsedTime(); if (said[key] && t - said[key] < gap) return; said[key] = t; Ecology.log(pick(arr)); }
@@ -150,8 +150,11 @@ const Kin = (function () {
     if (!c.length) return;
     const s = pick(c);
     // 去找怠慢，或是在別的生態系找個牆角躲著
-    const hide = Math.random() < 0.45 ? null : Nav.spot(1.3, Math.random() < 0.65 ? 'city' : 'sins', 2.4);
-    if (plan(s, 'out', hide)) note('leave', 10, ['天黑了，一隻羞恥貼著牆，悄悄溜出競技場', '夜色夠深了。一隻羞恥壓低身體，往住宅區那頭跑去']);
+    //   偶爾不往有人的地方去，跑進城外的樹林，縮在樹幹旁邊
+    const wood = Math.random() < 0.25 ? Nav.spot(1.3, 'wood', 2.4) : null;
+    const hide = wood || (Math.random() < 0.45 ? null : Nav.spot(1.3, Math.random() < 0.65 ? 'city' : 'sins', 2.4));
+    // FIXED-040: 這裡曾多留一個 'leave' → 日誌從英文字裡挑一個字母，寫出「l」「e」
+    if (plan(s, 'out', hide)) note(wood ? 'leaveW' : 'leave', 10, wood ? ['天黑了，一隻羞恥溜出競技場，沒有往有光的地方去，往樹林跑了'] : ['天黑了，一隻羞恥貼著牆，悄悄溜出競技場', '夜色夠深了。一隻羞恥壓低身體，往住宅區那頭跑去']);
   }
   function spot(s) {                                          // 怠慢旁邊的空位；兩隻就各躲一邊（怠慢不一定在老家，所以用整張地圖量）
     const b = sinW('sloth');
@@ -190,7 +193,7 @@ const Kin = (function () {
       if (T.hide && s.fear > 0.55) {
         let far = null;
         for (let i = 0; i < 5; i++) {
-          const q = Nav.spot(1.3, inSinsHome(p.x, p.z) ? 'sins' : 'city', 2.4); if (!q) continue;
+          const q = Nav.spot(1.3, inSinsHome(p.x, p.z) ? 'sins' : Nav.inWild(p.x, p.z) ? 'wood' : 'city', 2.4); if (!q) continue;
           const d = Math.hypot(q.x - p.x, q.z - p.z), away = s.wary === null || s.wary === undefined ? 0 : Math.cos(_angDiff(s.wary, Math.atan2(q.x - p.x, q.z - p.z))), sc = away * 20 - Math.abs(d - 18);
           if (!far || sc > far.sc) far = { x: q.x, z: q.z, sc };
         }
@@ -204,7 +207,7 @@ const Kin = (function () {
     }
     while (T.path.length && Math.hypot(T.path[0].x - p.x, T.path[0].z - p.z) < 1.1) T.path.shift();
     if (!T.path.length) {
-      if (T.phase === 'out' && T.hide) { T.phase = 'rest'; T.rest = rnd(CFG.HIDE[0], CFG.HIDE[1]); note('hide', 20, inSinsHome(p.x, p.z) ? ['一隻羞恥縮進工業區的牆角，把自己藏在霧裡'] : ['一隻羞恥躲進住宅區的牆角，一動也不動', '羞恥貼著廢墟的牆停下來，把自己縮得很小']); }
+      if (T.phase === 'out' && T.hide) { T.phase = 'rest'; T.rest = rnd(CFG.HIDE[0], CFG.HIDE[1]); note('hide', 20, Nav.inWild(p.x, p.z) ? ['一隻羞恥縮在樹林裡的樹幹旁邊，這裡沒有誰會看牠'] : inSinsHome(p.x, p.z) ? ['一隻羞恥縮進工業區的牆角，把自己藏在霧裡'] : ['一隻羞恥躲進住宅區的牆角，一動也不動', '羞恥貼著廢墟的牆停下來，把自己縮得很小']); }
       else if (T.phase === 'out') { T.phase = 'rest'; T.rest = rnd(CFG.REST[0], CFG.REST[1]); note('rest', 10, ['羞恥靠到怠慢旁邊停了下來。怠慢沒有看牠，什麼也沒說', '怠慢什麼都不看，羞恥躲在牠身邊，第一次沒有發抖']); }
       else { s.trip = null; s.group.position.away = false; shameSetRoam(s); }
       return;
@@ -244,6 +247,6 @@ const Kin = (function () {
     s.group.position.x = h.x - SHAME_ORIGIN.x; s.group.position.z = h.z - SHAME_ORIGIN.z; s.group.position.away = true;
     s.trip = { phase: 'rest', hide: h, rest: rnd(CFG.HIDE[0], CFG.HIDE[1]), path: [], t: 0, still: 0, run: 0, pause: 0, lx: h.x, lz: h.z };
   }
-  const hoverY = (s) => (s.trip ? (s.trip.phase === 'rest' ? 1.6 : 2.0) : SHAME_HOVER_Y);
+  const hoverY = (s) => (s.trip ? (s.trip.phase === 'rest' ? 1.6 : 2.0) + Nav.groundY(s.group.position.x + SHAME_ORIGIN.x, s.group.position.z + SHAME_ORIGIN.z) : SHAME_HOVER_Y);
   return { init, feel, prey, update, travel, resolve, hoverY, shy, plan, CFG };
 })();

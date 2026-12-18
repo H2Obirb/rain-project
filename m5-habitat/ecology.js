@@ -45,13 +45,11 @@ const Ecology = (function () {
     PERCEIVE: 22,                  // 罪在住宅區看得到多遠的愛
     FLINCH: 12,                    // 愛的擁抱光在這個距離內，罪會退開
     REST: [15, 35],                // 回到家後至少歇多久才會再出門（秒）
-    SLOTH_AWAY: 0.25,              // 開場時怠慢癱在別的生態系的機率
   };
 
   // 誰會為了什麼出門
   //   2026-12-18 使用者：「七大罪移動的範圍可以擴張到目前所有生態系」→ 住宅區不再只走街道，競技場也會去；
-  //   傲慢也出門了（在高空巡視，不跟誰互動）。怠慢一分鐘走不到 6 公尺，看不到牠出門的過程 →
-  //   有時一開場牠就已經癱在別的生態系了（爬了很多天才到的），見 init()
+  //   傲慢也出門了（在高空巡視，不跟誰互動）。怠慢只在老家裡慢慢挪（2026-12-19 使用者決定，不出門）
   const MOTIVE = { pride: 'patrol', greed: 'forage', gluttony: 'forage', wrath: 'hunt', envy: 'stalk', lust: 'court' };
   const NAME = { pride: '傲慢', greed: '貪婪', wrath: '暴怒', envy: '嫉妒', lust: '慾', gluttony: '暴食', sloth: '怠慢' };
   const EAT_TIME = { greed: 3.5, gluttony: 2.2 };
@@ -254,7 +252,7 @@ const Ecology = (function () {
     pts.push(worldOf(CFG.GATE_OUT));
     const way = navTo(key, { x: CFG.GATE_OUT.x, z: 78 }, finalPoint || streetTarget);
     if (way) pts.push(...way);
-    else if (inArenaSide((finalPoint || streetTarget).x, (finalPoint || streetTarget).z)) return false;
+    else if (inArenaSide((finalPoint || streetTarget).x, (finalPoint || streetTarget).z) || Nav.inWild((finalPoint || streetTarget).x, (finalPoint || streetTarget).z)) return false;
     else { pts.push(...streetRoute(ENTRY(), streetTarget)); if (finalPoint) pts.push(finalPoint); }
     setPathWorld(c, pts);
     return true;
@@ -265,7 +263,7 @@ const Ecology = (function () {
     const here = worldOf(c.group.userData.basePos);
     const way = navTo(key, here, target);
     if (way) { setPathWorld(c, way); return true; }
-    if (inArenaSide(target.x, target.z) || inArenaSide(here.x, here.z)) return false;   // 競技場那頭只能照地圖走，不能退回街道算法（會穿牆）
+    if (inArenaSide(target.x, target.z) || inArenaSide(here.x, here.z) || Nav.inWild(target.x, target.z) || Nav.inWild(here.x, here.z)) return false;   // 競技場那頭只能照地圖走，不能退回街道算法（會穿牆）
     if (hdist(here, target) < 16 && segmentClear(here, target, r)) { setPathWorld(c, [target]); return true; }
     const A = snapToStreet(here, r, false), B = snapToStreet(target, r, needClear);
     if (!A || !B) return false;
@@ -401,7 +399,9 @@ const Ecology = (function () {
   // ---------- 出門 ----------
   // 隨便挑一個住宅區街道上的點（還沒看到愛時，就在街上晃、找）
   function prowlPoint(key) {
-    const P = key && Nav.spot(key, Math.random() < 0.45 ? 'arena' : 'city');
+    // 偶爾走出城：到河邊或樹林裡晃（怠慢太慢，不去）
+    const out = key && key !== 'sloth' && Math.random() < 0.15 && Nav.spot(key, Math.random() < 0.6 ? 'river' : 'wood');
+    const P = out || (key && Nav.spot(key, Math.random() < 0.45 ? 'arena' : 'city'));
     if (P) return { x: P.x, z: P.z, axis: 'x' };
     for (let t = 0; t < 10; t++) {
       const S = snapToStreet({ x: rnd(-60, 60), z: rnd(-40, 70) }, 1, false);
@@ -452,15 +452,16 @@ const Ecology = (function () {
   }
   // 獵食型（暴怒／嫉妒／慾）還沒找到對象：在街上晃，看到愛就挑一隻
   //   回傳 true＝這一幀還在找，不用往下做
+  const farOff = (q) => q && (inArenaSide(q.x, q.z) || Nav.inWild(q.x, q.z));   // 競技場、河邊、樹林：路比較遠
   function searchTick(key, c, s, dt) {
     if (s.victim) return false;
     const here = worldOf(c.group.userData.basePos), m = c.group.userData.roam;
     if (!inCity(here)) return true;
     if (s.pause > 0) { s.pause -= dt; hold(c, 0.5); return true; }   // 剛失去對象：先愣一下，不會馬上換下一隻
-    s.prowlT += dt * (m.path.length && s.prowl && inArenaSide(s.prowl.x, s.prowl.z) ? 0.4 : 1);   // 去競技場比較遠，多給一點時間
+    s.prowlT += dt * (m.path.length && farOff(s.prowl) ? 0.4 : 1);   // 去競技場、野外比較遠，多給一點時間
     // 別的罪已經纏上的愛，不去搶
     const taken = new Set(Object.values(st).filter((o) => o !== s && o.victim).map((o) => o.victim));
-    const bound = s.prowl && inArenaSide(s.prowl.x, s.prowl.z) && Math.hypot(here.x - SHAME_ORIGIN.x, here.z - SHAME_ORIGIN.z) > 24 && m.path.length;   // 正要去競技場：除非愛就在旁邊，不然不會分心
+    const bound = farOff(s.prowl) && hdist(here, s.prowl) > 24 && m.path.length;   // 正要去競技場：除非愛就在旁邊，不然不會分心
     const seen = perceive(here, bound ? 8 : CFG.PERCEIVE).filter((a) => !taken.has(a));
     if (seen.length) {
       const motive = MOTIVE[key];
@@ -482,7 +483,8 @@ const Ecology = (function () {
       planReturn(key, c);
       return true;
     }
-    if (!m.path.length) { s.prowl = prowlPoint(key); planInCity(key, c, s.prowl, false); }
+    if (!m.path.length && Nav.inWild(here.x, here.z) && !s.lull) { s.lull = true; s.pause = rnd(6, 14); hold(c, 0.5); return true; }   // 難得走到城外：停一下再走
+    if (!m.path.length) { s.lull = false; s.prowl = prowlPoint(key); planInCity(key, c, s.prowl, false); }
     return true;
   }
 
@@ -756,16 +758,6 @@ const Ecology = (function () {
     }
   }
 
-  // 癱在外面的怠慢：只在附近挪一點點（原本的漫遊只認得老家的地圖，會想穿牆回家，所以這裡接手）
-  let slothOut = null;
-  function slothTick() {
-    const c = sinCreatures.sloth, m = c.group.userData.roam, here = worldOf(c.group.userData.basePos);
-    if (m.path === c.group.userData.ecoPath && (m.path.length || m.rest > 0)) return;
-    const a = Math.random() * Math.PI * 2, r = rnd(1, 4), to = { x: slothOut.x + Math.cos(a) * r, z: slothOut.z + Math.sin(a) * r };
-    if (Math.random() < 0.6 && Nav.clearAt('sloth', to.x, to.z) > 2 && segmentClear(here, to, SINS_MOVE.sloth.r * 0.6)) setPathWorld(c, [to]);
-    else hold(c, rnd(8, 20));
-  }
-
   function giveWay(key, c, s) {
     s.waitT = 0;
     log(`巷口被堵著，${NAME[key]}等了一會兒，轉身回去了`);
@@ -776,10 +768,21 @@ const Ecology = (function () {
   const KIT = { hold, planInCity, planReturn };   // 借給 kin.js 用
 
   // ---------- 主更新 ----------
+  // 在城外：地有高低，把身體墊到地面上；剛走到的時候記一筆
+  function onGround(dt) {
+    if (isSinsActionRunning) return;
+    for (const key in sinCreatures) {
+      if (key === 'sloth') continue;
+      const c = sinCreatures[key], w = worldOf(c.group.userData.basePos), s = st[key];
+      c.group.position.y += Nav.groundY(w.x, w.z);             // 動畫每幀都從 basePos.y 重算，所以不會越加越高
+      const out = Nav.inWild(w.x, w.z);
+      if (out && !s.wild) log(w.z < -70 ? pick([`${NAME[key]}走進了南邊的樹林`, `${NAME[key]}離開街道，身影沒進樹林裡`]) : pick([`${NAME[key]}晃到了城外的河邊`, `${NAME[key]}走出街道的盡頭，往河邊去了`]));
+      s.wild = out;
+    }
+  }
   function update(t, dt) {
     if (!ready || typeof sinCreatures === 'undefined') return;
 
-    if (slothOut) slothTick();
     // 碎片重新長出來
     for (let i = respawnQ.length - 1; i >= 0; i--) {
       respawnQ[i].t -= dt;
@@ -912,15 +915,6 @@ const Ecology = (function () {
   }
 
   function init() {
-    // 怠慢：大多在老家；偶爾（約四分之一）一開場就已經癱在住宅區或競技場
-    if (sinCreatures.sloth && Math.random() < CFG.SLOTH_AWAY) {
-      const q = Nav.spot('sloth', Math.random() < 0.7 ? 'city' : 'arena');
-      if (q) {
-        const u = sinCreatures.sloth.group.userData, l = toLocal(q.x, q.z);
-        u.basePos.x = l.x; u.basePos.z = l.z; slothOut = { x: q.x, z: q.z };
-        u.roam.camPos.copy(u.basePos); hold(sinCreatures.sloth, 20);
-      }
-    }
     for (const key in MOTIVE) {
       if (!sinCreatures[key]) continue;
       // 開場時每隻的慾望已經累積了一些（不然要等很久才有動靜）
@@ -936,5 +930,5 @@ const Ecology = (function () {
     if (logEl) logEl.style.display = species === 'void' ? 'none' : '';   // 虛無那裡要安靜：不跳鎮上的消息（日誌照記）
   }
 
-  return { init, update, onSpecies, log, pathToCell, CFG, history, _state: st };
+  return { init, update, onGround, onSpecies, log, pathToCell, CFG, history, _state: st };
 })();

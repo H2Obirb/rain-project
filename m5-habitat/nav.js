@@ -8,9 +8,12 @@
 // 座標都是世界座標。
 // =============================================================
 const Nav = (function () {
-  const X0 = -148, Z0 = -82, W = 215, H = 214;           // 1 公尺一格：x -148~66、z -82~131（住宅區、七大罪區、競技場）
+  const X0 = -148, Z0 = -138, W = 276, H = 270;          // 1 公尺一格：x -148~127、z -138~131（住宅區、七大罪區、競技場，加上東邊的河岸、南邊的樹林）
+  const TOWN = { x1: 66, z0: -82 };                       // 這條線以外是野外。城裡的生物找路不會抄野外的近路，要去野外或人在野外時才走
   const HOME = { x: 3.4, z: 78 };                         // 七大罪老家的出口
   const CAP = 4;                                          // 離障礙超過 4 公尺就不用再細算
+  let wild = null;                                        // 每格：0 城裡、1 野外走得到、2 野外去不了（河裡、陡坡、太深的山）
+  const river = [], wood = [];                            // 河岸、樹林裡可以去的格子
   let ground = null, high = null;                         // 每格離最近障礙多遠：地面生物用／高空（傲慢）用
 
   // ---------- 掃描競技場 ----------
@@ -71,6 +74,28 @@ const Nav = (function () {
     return { top, body, aw, ah, ax0, az0, count };
   }
 
+  // ---------- 野外：河岸和樹林 ----------
+  function scout() {
+    wild = new Uint8Array(W * H);
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const x = X0 + i, z = Z0 + j, d = Nature.townDist(x, z);
+      if (d <= 0 && x <= TOWN.x1 && z >= TOWN.z0) continue;
+      wild[j * W + i] = d > 52 || z > 78 || (d > 0 && (Nature.heightAt(x, z) > 7 || Nature.steep(x, z) > 0.5 || Nature.waterDist(x, z) < 11)) ? 2 : 1;
+    }
+    for (const o of Nature.woods) if (state(o.x, o.z) === 1) loveObstacles.push({ x: o.x, z: o.z, hw: o.r, hd: o.r, top: o.top, tree: !!o.tree });
+  }
+  const state = (x, z) => { const i = Math.round(x - X0), j = Math.round(z - Z0); return i < 0 || j < 0 || i >= W || j >= H ? 2 : wild[j * W + i]; };
+  // 去得了的地方先列好
+  function listWild() {
+    const trees = loveObstacles.filter((o) => o.tree);
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const k = j * W + i; if (wild[k] !== 1 || ground[k] < 1.6) continue;
+      const x = X0 + i, z = Z0 + j;
+      if (x > 80 && Math.abs(z) < 66 && Nature.waterDist(x, z) < 17) river.push(k);
+      if (ground[k] < 5 && trees.filter((t) => Math.abs(t.x - x) < 13 && Math.abs(t.z - z) < 13).length >= 3) wood.push(k);
+    }
+  }
+
   // ---------- 距離圖 ----------
   function build() {
     ground = new Float32Array(W * H).fill(CAP); high = new Float32Array(W * H).fill(CAP);
@@ -87,6 +112,7 @@ const Nav = (function () {
         }
       }
     }
+    for (let k = 0; k < W * H; k++) if (wild[k] === 2) ground[k] = high[k] = -1;
   }
   // 七大罪區和出口巷子（z > 79）：建築已經登記在 loveObstacles 裡，這裡只補上外圍的邊界（巷口那一段是開的）
   function homeEdge() {
@@ -103,16 +129,16 @@ const Nav = (function () {
     const i = Math.round(x - X0), j = Math.round(z - Z0);
     return i < 0 || j < 0 || i >= W || j >= H ? -1 : map[j * W + i];
   }
-  function lineClear(map, ax, az, bx, bz, need, ok) {
+  function lineClear(map, ax, az, bx, bz, need, ok, wide) {
     const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.6);
-    for (let i = 0; i <= n; i++) { const t = n ? i / n : 0, x = ax + (bx - ax) * t, z = az + (bz - az) * t; if (clearAt(map, x, z) < need || (ok && !ok(x, z))) return false; }
+    for (let i = 0; i <= n; i++) { const t = n ? i / n : 0, x = ax + (bx - ax) * t, z = az + (bz - az) * t; if (clearAt(map, x, z) < need || (!wide && state(x, z)) || (ok && !ok(x, z))) return false; }
     return true;
   }
-  function nearest(map, x, z, need) {
+  function nearest(map, x, z, need, wide) {
     let best = -1, bd = 400;
     const ci = Math.round(x - X0), cj = Math.round(z - Z0);
     for (let j = Math.max(0, cj - 20); j <= Math.min(H - 1, cj + 20); j++) for (let i = Math.max(0, ci - 20); i <= Math.min(W - 1, ci + 20); i++) {
-      if (map[j * W + i] < need) continue;
+      if (map[j * W + i] < need || (!wide && wild[j * W + i])) continue;
       const d = (i - ci) ** 2 + (j - cj) ** 2;
       if (d < bd) { bd = d; best = j * W + i; }
     }
@@ -120,7 +146,7 @@ const Nav = (function () {
   }
   // 從 A 走到 B（世界座標，都在老家以外）；走不到回傳 null。ok(x,z)＝額外的活動範圍限制（愛用）
   function path(key, A, B, ok) {
-    const map = mapOf(key), need = needOf(key), s = nearest(map, A.x, A.z, need), g = nearest(map, B.x, B.z, need);
+    const map = mapOf(key), need = needOf(key), wide = state(A.x, A.z) > 0 || state(B.x, B.z) > 0, s = nearest(map, A.x, A.z, need, wide), g = nearest(map, B.x, B.z, need, wide);
     if (s < 0 || g < 0) return null;
     const prev = new Int32Array(W * H).fill(-1), q = [s];
     prev[s] = s;
@@ -130,7 +156,7 @@ const Nav = (function () {
         const ni = i + [1, -1, 0, 0, 1, 1, -1, -1][d], nj = j + [0, 0, 1, -1, 1, -1, 1, -1][d];
         if (ni < 0 || nj < 0 || ni >= W || nj >= H) continue;
         const nk = nj * W + ni;
-        if (prev[nk] >= 0 || map[nk] < need || (ok && nk !== g && !ok(X0 + ni, Z0 + nj))) continue;
+        if (prev[nk] >= 0 || map[nk] < need || (!wide && wild[nk]) || (ok && nk !== g && !ok(X0 + ni, Z0 + nj))) continue;
         prev[nk] = k; q.push(nk);
       }
     }
@@ -143,15 +169,23 @@ const Nav = (function () {
     out.push(p);
     while (i < cells.length - 1) {                          // 拉直
       let j = Math.min(cells.length - 1, i + 60);
-      while (j > i + 1) { const c = at(cells[j]); if (lineClear(map, p.x, p.z, c.x, c.z, need - 0.15, ok)) break; j -= j - i > 12 ? 5 : 1; }
+      while (j > i + 1) { const c = at(cells[j]); if (lineClear(map, p.x, p.z, c.x, c.z, need - 0.15, ok, wide)) break; j -= j - i > 12 ? 5 : 1; }
       p = at(cells[j]); out.push(p); i = j;
     }
     return out;
   }
-  // 隨便挑一個走得到的點；where：'arena' 競技場、'sins' 七大罪區、其他＝住宅區（不限街道）
+  // 隨便挑一個走得到的點；where：'arena' 競技場、'sins' 七大罪區、'river' 河岸、'wood' 樹林、其他＝住宅區（不限街道）
   //   most＝最多離牆多遠（想貼著牆躲的用）
   function spot(key, where, most) {
     const map = mapOf(key), need = needOf(key) + 0.3;
+    if (where === 'wood' || where === 'river') {
+      const list = where === 'wood' ? wood : river;
+      for (let t = 0; t < 40 && list.length; t++) {
+        const k = list[Math.floor(Math.random() * list.length)], q = { x: X0 + (k % W), z: Z0 + Math.floor(k / W) };
+        if (map[k] >= need && !(most && map[k] > most) && path(key, HOME, q)) return q;
+      }
+      return null;
+    }
     for (let t = 0; t < 60; t++) {
       const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random());
       const x = where === 'arena' ? SHAME_ORIGIN.x + Math.cos(a) * r * 10 : where === 'sins' ? -24 + Math.random() * 48 : -60 + Math.random() * 120;
@@ -160,6 +194,14 @@ const Nav = (function () {
     }
     return null;
   }
-  function init() { const r = scan(); build(); homeEdge(); return r; }
-  return { init, path, spot, clearAt: (key, x, z) => clearAt(mapOf(key), x, z), _scan: scan, X0, Z0, W, H };
+  function init() { const r = scan(); scout(); build(); homeEdge(); listWild(); return r; }
+  // 已經走到城外了（城邊那幾公尺不算）
+  const inWild = (x, z) => state(x, z) > 0 && Math.hypot(x, z) > 72 && z < 78;
+  const groundY = (x, z) => (state(x, z) ? Math.max(0, Nature.heightAt(x, z)) : 0);      // 野外的地有高低，城裡是平的
+  function nearOpen(x, z) {                                // 最近的、去得了的野外格子
+    let best = null, bd = 1e9;
+    for (let j = -8; j <= 8; j++) for (let i = -8; i <= 8; i++) { const a = Math.round(x) + i, b = Math.round(z) + j, d = (a - x) ** 2 + (b - z) ** 2; if (d < bd && state(a, b) === 1) { bd = d; best = { x: a, z: b, d: Math.sqrt(d) }; } }
+    return best;
+  }
+  return { init, path, spot, state, inWild, groundY, nearOpen, _lists: { river, wood }, clearAt: (key, x, z) => clearAt(mapOf(key), x, z), _scan: scan, X0, Z0, W, H };
 })();

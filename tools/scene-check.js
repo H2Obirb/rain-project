@@ -346,6 +346,8 @@ async function pagePerf(ms) {
 
   const flickerTask = async ({ page, open, info, tabs, print, say }) => {
     print('\n── 閃爍（重疊面） ──');
+    await page.evaluateOnNewDocument(() => { window.__noBatch = true; });   // m5 的 batch.js 會把零件併在一起、顏色改存在頂點上，這裡要看併之前的（不然認不出同色、會誤報）
+    await open();   // 剛載入的那一頁還沒有這個設定，用掉它，下面會重新載入
     const seen = new Set();
     const flickerTabs = info.merged ? tabs.filter((t) => t === tabs[0] || t === 'void') : tabs;   // 大地圖：前三個分頁是同一個場景
     for (const t of flickerTabs) {

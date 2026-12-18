@@ -166,6 +166,7 @@ const Nature = (function () {
     m.receiveShadow = true;
     G.add(m);
   }
+  const woods = [];                                          // 樹、大石頭的位置（nav.js 找路用）：r＝多粗、top＝多高
   const free = (x, z, gap) => townDist(x, z) > gap && near(ROAD, x, z).d > 8 && waterDist(x, z) > 15 && Math.hypot(x - BASIN.x, z - BASIN.z) > BASIN.r;
   function buildPlants(G) {
     const mat = airy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }), true);
@@ -193,6 +194,9 @@ const Nature = (function () {
       if (townDist(x, z) < 8 || near(ROAD, x, z).d < 8 || (byRiver ? waterDist(x, z) < 9 : steep(x, z) < 0.5) || Math.hypot(x - BASIN.x, z - BASIN.z) < BASIN.r) continue;
       rock.push({ x, z, y: heightAt(x, z), a: rr(0, 6.28), s: byRiver ? rr(0.4, 1.4) : rr(1, 4), w: rr(0.9, 1.5), lean: rr(-0.4, 0.4), c: shade(0.8, 1.1) });
     }
+    pine.forEach((o) => woods.push({ x: o.x, z: o.z, r: 1.5 * o.s, top: o.y + 8 * o.s, tree: true }));
+    leaf.forEach((o) => woods.push({ x: o.x, z: o.z, r: 1.6 * o.s, top: o.y + 6 * o.s, tree: true }));
+    rock.forEach((o) => { if (o.s > 0.8) woods.push({ x: o.x, z: o.z, r: 0.9 * o.s * o.w, top: o.y + 0.7 * o.s }); });
     // 空地外圈：枯掉、褪成灰白的樹
     const dead = [];
     for (let t = 0; t < 600 && dead.length < 70; t++) {
@@ -290,5 +294,5 @@ const Nature = (function () {
     uni.uHaze.value = haze;
     if (waterTex) waterTex.offset.y = (waterTex.offset.y - dt * 0.12) % 1;
   }
-  return { GRID, BASIN, heightAt, tint, airy, init, update };
+  return { GRID, BASIN, woods, townDist, waterDist, steep, heightAt, tint, airy, init, update };
 })();
