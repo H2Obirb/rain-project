@@ -19,7 +19,7 @@ const LabUI = (function () {
   const STATE = { love: 'love-energy-text', shame: 'current-state-text', void: 'void-state-text', sins: 'sin-state-text' };
 
   // ---------- 1. 紀錄紙 ----------
-  const TITLE = { file: '標本檔案', log: '觀察日誌', help: '操作說明' };
+  const TITLE = { file: '標本檔案', log: '觀察日誌', meet: '互動關係', help: '操作說明' };
   function open(page) {
     sheet.hidden = !page;
     sheet.dataset.page = page || '';

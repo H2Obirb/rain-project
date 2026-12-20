@@ -33,6 +33,7 @@
       <i class="rail-line"></i>
       <button id="open-file" class="rail-btn sheet-btn" data-tip="標本檔案" data-sub="物種資料與即時狀態" aria-label="標本檔案" data-page="file" aria-expanded="false"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 1h6v2h4v2h2v18H3V5h2V3h4zm0 4H5v16h14V5h-4v2H9zM7 10h10v2H7zm0 4h10v2H7zm0 4h6v2H7z"/></svg><span class="name">標本檔案</span></button>
       <button id="open-log" class="rail-btn sheet-btn" data-tip="觀察日誌" data-sub="生物之間發生了什麼" aria-label="觀察日誌" data-page="log" aria-expanded="false"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2h16v20H4zm4 2v16h10V4zm2 3h6v2h-6zm0 4h6v2h-6zm0 4h4v2h-4zM2 5h4v2H2zm0 6h4v2H2zm0 6h4v2H2z"/></svg><span class="name">觀察日誌</span></button>
+      <button id="open-meet" class="rail-btn sheet-btn" data-tip="互動關係" data-sub="誰對誰會怎麼樣" aria-label="互動關係" data-page="meet" aria-expanded="false"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 2h8v2H2zM2 8h8v2H2zM2 4h2v4H2zm6 0h2v4H8zm6 10h8v2h-8zm0 6h8v2h-8zm0-4h2v4h-2zm6 0h2v4h-2zM5 12h2v2H5zm0 4h2v2H5zm3 1h2v2H8zM12 5h2v2h-2zm4 0h2v2h-2zm1 4h2v2h-2z"/></svg><span class="name">互動關係</span></button>
       <button id="open-help" class="rail-btn sheet-btn" data-tip="操作說明" data-sub="滑鼠和鍵盤怎麼用" aria-label="操作說明" data-page="help" aria-expanded="false"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v2H7zM5 5h3v5H5zm12 0h3v6h-3zm-3 6h3v2h-3zm-3 2h3v4h-3zm0 6h3v3h-3z"/></svg><span class="name">操作說明</span></button>
       <i class="rail-line"></i>
       <button id="btn-reset-cam" class="rail-btn " data-tip="重置視角" data-sub="回到這個物種的預設畫面" aria-label="重置視角"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h6v2H5v4H3zm12 0h6v6h-2V5h-4zM3 15h2v4h4v2H3zm16 0h2v6h-6v-2h4zM11 8h2v3h3v2h-3v3h-2v-3H8v-2h3z"/></svg><span class="name">重置視角</span></button>
@@ -152,6 +153,15 @@
       <div class="page" data-page="log">
         <ol class="log-list" id="log-list"></ol>
         <p class="log-empty" id="log-empty">還沒有紀錄。生物之間一有動靜，就會寫在這裡。</p>
+      </div>
+
+      <!-- 互動關係：誰對誰會怎麼樣（規則寫在 meet.js） -->
+      <div class="page" data-page="meet">
+        <p class="meet-hint" id="meet-hint" aria-live="polite"></p>
+        <div class="meet-map" id="meet-map"></div>
+        <ul class="meet-key" id="meet-key"></ul>
+        <ol class="meet-list" id="meet-list"></ol>
+        <p class="log-empty" id="meet-empty"></p>
       </div>
 
       <!-- 第三頁：操作說明 -->
@@ -306,6 +316,7 @@
   <script src="bond.js"></script> <!-- M5：羞恥和愛（善意也是傷害、慢慢習慣） -->
   <script src="kin.js"></script> <!-- M5：羞恥和七大罪、日夜 -->
   <script src="ecology.js"></script> <!-- M5：跨物種互動（搶食、愛 vs 七大罪） -->
+  <script src="meet.js"></script> <!-- M5：互動關係（關係圖、規則表） -->
   <script src="ui.js"></script> <!-- M5：介面（紀錄紙開合、圖示提示、觀察日誌） -->
 </body>
 </html>
