@@ -40,9 +40,9 @@
       <button id="btn-hide-ui" class="rail-btn " data-tip="隱藏介面" data-sub="快捷鍵 H" aria-label="隱藏介面"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h6v2H8zM4 7h4v2H4zm14 2h2v2h-2zM2 9h2v2H2zM0 11h2v2H0zm22 0h2v2h-2zM2 13h2v2H2zm18 0h2v2h-2zM4 15h2v2H4zm12 0h4v2h-4zm-6 2h6v2h-6zM20 2h2v2h-2zm-2 2h2v2h-2zm-2 2h2v2h-2zm-2 2h2v2h-2zm-2 2h2v2h-2zm-2 2h2v2h-2zm-2 2h2v2H8zm-2 2h2v2H6zm-2 2h2v2H4zm-2 2h2v2H2z"/></svg><span class="name">隱藏介面</span></button>
     </nav>
 
-    <!-- 紀錄紙：一次只開一頁，再按一次同一個圖示就收起來 -->
-    <section class="sheet" id="sheet" hidden>
-      <div class="titlebar" id="sheet-bar"><span id="sheet-title">標本檔案</span><button class="sheet-close" id="sheet-close" data-tip="收起紀錄紙" aria-label="收起紀錄紙"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 2h6v4H2zM16 2h6v4h-6zM6 6h6v4H6zM12 6h6v4h-6zM8 10h8v4H8zM6 14h6v4H6zM12 14h6v4h-6zM2 18h6v4H2zM16 18h6v4h-6z"/></svg></button></div>
+    <!-- 紀錄視窗：下面每一頁由 ui.js 各自裝進一個視窗，可以同時開著 -->
+    <template id="sheet-bar"><div class="titlebar"><span></span><button class="sheet-close" data-tip="關閉" aria-label="關閉"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 2h6v4H2zM16 2h6v4h-6zM6 6h6v4H6zM12 6h6v4h-6zM8 10h8v4H8zM6 14h6v4H6zM12 14h6v4h-6zM2 18h6v4H2zM16 18h6v4h-6z"/></svg></button></div></template>
+    <div id="windows">
 
       <!-- 第一頁：標本檔案 -->
       <div class="page" data-page="file">
@@ -177,7 +177,7 @@
           <dt><span class="kbd">H</span></dt><dd>隱藏／顯示介面</dd>
         </dl>
       </div>
-    </section>
+    </div>
 
     <!-- 底部工作列：現在看的是誰、牠的狀態、可以做的實驗、棲地裡的時間 -->
     <footer class="hud-footer tag" id="tag">

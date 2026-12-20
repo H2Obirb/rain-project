@@ -3,7 +3,7 @@
    ------------------------------------------------------------
    使用者：先要「生物實驗室紀錄主題、不佔畫面、可以收起展開」，再要「像早期 Windows 視窗的像素造型」
      .rail  左邊的工具視窗（換物種、開紀錄、視角）
-     .sheet 紀錄視窗：標本檔案／觀察日誌／操作說明，一次一頁，標題列可以拖
+     .sheet 紀錄視窗：標本檔案／觀察日誌／互動關係／操作說明，各自一個、可以同時開，標題列可以拖
      .tag   底部工作列：名字、狀態、實驗按鈕、棲地時間
    造型重點是「凸起／凹下」的四層硬邊：--up 凸（按鈕、視窗）、--down 凹（欄位、按下去）。
    參考：jdan/98.css（MIT）的邊框做法，自己重寫，沒有引入整包。
@@ -73,19 +73,18 @@ button:focus-visible { outline: 1px dotted #000; outline-offset: -5px; }
 
 /* ---------- 紀錄視窗 ---------- */
 .sheet { left: calc(var(--gap) + var(--rail) + 8px); top: var(--gap); width: 324px; max-height: calc(100vh - var(--gap) - var(--bar) - 48px); padding: 3px; display: flex; flex-direction: column; }
-#sheet-bar { flex-shrink: 0; cursor: move; touch-action: none; }
+#windows { isolation: isolate; }                 /* 視窗彼此疊來疊去，但不會蓋過工作列和聲音選單 */
+#windows > .page { display: none; }
+.sheet:not(.front) .titlebar { background: #808080; }   /* 不在最前面的視窗標題列變灰，像老視窗 */
+.sheet .titlebar { flex-shrink: 0; cursor: move; touch-action: none; }
 .sheet-close { width: 18px; height: 16px; place-items: center; color: #000; }
 .sheet-close .px-icon { width: 12px; height: 12px; }
 /* 內容＝凹進去的白紙，淡藍方格是實驗紀錄本 */
 .page {
-  display: none; min-height: 0; margin-top: 3px; padding: 12px 14px 14px; overflow-y: auto;
+  min-height: 0; margin-top: 3px; padding: 12px 14px 14px; overflow-y: auto;
   border: 2px solid; border-color: #808080 #fff #fff #808080; outline: 1px solid #0a0a0a; outline-offset: -2px;
   background: linear-gradient(#e3edf5 1px, transparent 1px) 0 0 / 20px 20px, linear-gradient(90deg, #e3edf5 1px, transparent 1px) 0 0 / 20px 20px, #fff;
 }
-.sheet[data-page="file"] .page[data-page="file"],
-.sheet[data-page="log"] .page[data-page="log"],
-.sheet[data-page="meet"] .page[data-page="meet"],
-.sheet[data-page="help"] .page[data-page="help"] { display: block; }
 /* 老視窗捲軸 */
 .page::-webkit-scrollbar { width: 16px; }
 .page::-webkit-scrollbar-track { background: repeating-conic-gradient(#fff 0 25%, var(--face) 0 50%) 0 0 / 2px 2px; }

@@ -130,7 +130,7 @@ const Meet = (function () {
   }
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   function walk() {
-    const open = $('sheet').dataset.page === 'meet' && !still.matches;
+    const open = LabUI.isOpen('meet') && !still.matches;
     for (const w of walkers) {
       w.dot.style.display = open && w.on ? '' : 'none';
       if (!open || !w.on) continue;

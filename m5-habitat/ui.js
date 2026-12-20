@@ -2,7 +2,7 @@
 // ui.js：介面（M5，2026-12-18 改版：生物實驗室紀錄、早期 Windows 視窗造型）
 // -------------------------------------------------------------
 // 只管「怎麼顯示」，不碰生物的行為：
-//   1. 紀錄紙：按左邊圖示打開一頁，再按一次收起；記住上次開著哪一頁；抓標題列可以拖動
+//   1. 紀錄視窗：每一頁各自一個，可以同時開著；再按一次左邊圖示收起；記住上次開著哪幾個；抓標題列可以拖動
 //   2. 圖示提示：滑鼠移到圖示上（或用 Tab 鍵選到）顯示補充說明
 //   3. 觀察日誌：ecology.js 每發生一件事就呼叫 LabUI.note()
 //   4. 底部工作列：把標本檔案裡的即時狀態抄一份過來，收起檔案也看得到
@@ -10,7 +10,7 @@
 // =============================================================
 const LabUI = (function () {
   const $ = (id) => document.getElementById(id);
-  const sheet = $('sheet'), tip = $('tip'), logBtn = $('open-log');
+  const tip = $('tip'), logBtn = $('open-log');
   const store = {                                   // 有些瀏覽器會擋儲存，擋了就當作沒記住
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* 不記也沒關係 */ } },
@@ -18,38 +18,95 @@ const LabUI = (function () {
   const NAME = { love: '愛', shame: '羞恥', void: '虛無', sins: '七大罪' };
   const STATE = { love: 'love-energy-text', shame: 'current-state-text', void: 'void-state-text', sins: 'sin-state-text' };
 
-  // ---------- 1. 紀錄紙 ----------
+  // ---------- 1. 紀錄視窗：每一頁各自一個，可以同時開著 ----------
   const TITLE = { file: '標本檔案', log: '觀察日誌', meet: '互動關係', help: '操作說明' };
-  function open(page) {
-    sheet.hidden = !page;
-    sheet.dataset.page = page || '';
-    document.querySelectorAll('.sheet-btn').forEach((b) => b.setAttribute('aria-expanded', String(b.dataset.page === page)));
-    $('sheet-title').textContent = TITLE[page] || '';
-    document.body.classList.toggle('log-open', page === 'log');
-    if (page === 'log') logBtn.classList.remove('unread');
-    store.set('lab-page', page || '');
+  const wins = {};                                  // 每一頁的視窗
+  const narrow = () => innerWidth <= 720;           // 手機寬度放不下兩個：一次只開一個，位置固定
+  let top = 0;
+  const opened = () => Object.keys(wins).filter((k) => !wins[k].hidden);
+  const isOpen = (k) => !!wins[k] && !wins[k].hidden;
+  const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  function raise(k) {                               // 移到最前面；標題列有顏色的就是最前面那個
+    wins[k].style.zIndex = ++top;
+    for (const q in wins) wins[q].classList.toggle('front', q === k);
   }
-  document.querySelectorAll('.sheet-btn').forEach((b) => b.addEventListener('click', () => open(sheet.dataset.page === b.dataset.page ? '' : b.dataset.page)));
-  $('sheet-close').addEventListener('click', () => open(''));
-  open(store.get('lab-page') || '');
-
-  // 抓著標題列可以拖動視窗（拖不出畫面；手機寬度位置固定）
-  const sheetBar = $('sheet-bar');
-  let grab = null;
-  function place(x, y) {
-    sheet.style.left = Math.max(0, Math.min(innerWidth - sheet.offsetWidth, x)) + 'px';
-    sheet.style.top = Math.max(0, Math.min(innerHeight - 70, y)) + 'px';
+  function place(w, x, y) {                         // 不會跑出畫面
+    w.style.left = Math.max(0, Math.min(innerWidth - w.offsetWidth, x)) + 'px';
+    w.style.top = Math.max(0, Math.min(innerHeight - 70, y)) + 'px';
   }
-  sheetBar.addEventListener('pointerdown', (e) => {
-    if (e.button || e.target.closest('button') || innerWidth <= 720) return;
-    const r = sheet.getBoundingClientRect();
-    grab = { x: e.clientX - r.left, y: e.clientY - r.top };
-    sheetBar.setPointerCapture(e.pointerId);
+  // 新視窗放哪裡：從左邊開始找沒被佔用的一欄；都滿了就疊上去、錯開一點，露出後面的標題列
+  function arrange(k) {
+    const w = wins[k];
+    if (w.dataset.moved && !narrow()) { place(w, parseFloat(w.style.left), parseFloat(w.style.top)); return; }   // 使用者拖過的：留在他放的地方
+    w.style.left = w.style.top = '';
+    if (narrow()) return;
+    const x0 = w.offsetLeft, y0 = w.offsetTop, step = w.offsetWidth + 8;
+    const others = opened().filter((q) => q !== k).map((q) => wins[q]);
+    for (let x = x0; x + w.offsetWidth <= innerWidth; x += step) {
+      if (others.every((o) => o.offsetLeft >= x + w.offsetWidth || o.offsetLeft + o.offsetWidth <= x)) { place(w, x, y0); return; }
+    }
+    let n = 1;
+    while (n < 4 && others.some((o) => Math.abs(o.offsetLeft - x0 - n * 26) < 10 && Math.abs(o.offsetTop - y0 - n * 26) < 10)) n++;
+    place(w, x0 + n * 26, y0 + n * 26);
+  }
+  function sync() {
+    document.querySelectorAll('.sheet-btn').forEach((b) => b.setAttribute('aria-expanded', String(isOpen(b.dataset.page))));
+    document.body.classList.toggle('log-open', isOpen('log'));
+    if (isOpen('log')) logBtn.classList.remove('unread');
+    store.set('lab-page', opened().join(','));
+  }
+  function open(k) {
+    if (!wins[k]) return;
+    if (narrow()) opened().forEach((q) => { wins[q].hidden = true; });
+    if (wins[k].hidden) { wins[k].hidden = false; arrange(k); }
+    raise(k); sync();
+  }
+  function close(k) {
+    wins[k].hidden = true;
+    const next = opened().sort((a, b) => wins[b].style.zIndex - wins[a].style.zIndex)[0];
+    if (next) raise(next);
+    sync();
+  }
+  // 把 index.html 裡的四頁各自裝進一個視窗
+  document.querySelectorAll('#windows > .page').forEach((page) => {
+    const k = page.dataset.page, w = document.createElement('section'), bar = $('sheet-bar').content.firstElementChild.cloneNode(true);
+    w.className = 'sheet'; w.hidden = true; w.setAttribute('aria-label', TITLE[k]);
+    bar.querySelector('span').textContent = TITLE[k];
+    const x = bar.querySelector('button');
+    x.dataset.tip = '關閉' + TITLE[k]; x.setAttribute('aria-label', x.dataset.tip);
+    x.addEventListener('click', () => close(k));
+    page.before(w); w.append(bar, page);
+    wins[k] = w;
+    w.addEventListener('pointerdown', () => raise(k), true);
+    let grab = null;                                // 抓著標題列可以拖動
+    bar.addEventListener('pointerdown', (e) => {
+      if (e.button || e.target.closest('button') || narrow()) return;
+      const r = w.getBoundingClientRect();
+      grab = { x: e.clientX - r.left, y: e.clientY - r.top };
+      bar.setPointerCapture(e.pointerId);
+    });
+    bar.addEventListener('pointermove', (e) => { if (grab) { w.dataset.moved = '1'; place(w, e.clientX - grab.x, e.clientY - grab.y); } });
+    ['pointerup', 'pointercancel'].forEach((n) => bar.addEventListener(n, () => { grab = null; }));
   });
-  sheetBar.addEventListener('pointermove', (e) => { if (grab) place(e.clientX - grab.x, e.clientY - grab.y); });
-  ['pointerup', 'pointercancel'].forEach((n) => sheetBar.addEventListener(n, () => { grab = null; }));
-  // 視窗大小變了：放回原本的位置，免得留在畫面外
-  window.addEventListener('resize', () => { sheet.style.left = sheet.style.top = ''; });
+  // 左欄按鈕：沒開→打開；開著但被別的視窗蓋住→拿到前面；否則→關掉
+  document.querySelectorAll('.sheet-btn').forEach((b) => b.addEventListener('click', () => {
+    const k = b.dataset.page;
+    if (!isOpen(k)) { open(k); return; }
+    const r = wins[k].getBoundingClientRect(), z = +wins[k].style.zIndex;
+    if (opened().some((q) => +wins[q].style.zIndex > z && hit(r, wins[q].getBoundingClientRect()))) raise(k); else close(k);
+  }));
+  (store.get('lab-page') || '').split(',').forEach(open);          // 上次開著哪幾個
+  // 畫面大小變了：重新排好，免得留在畫面外
+  let wasNarrow = narrow();
+  window.addEventListener('resize', () => {
+    const list = opened().sort((a, b) => wins[a].offsetLeft - wins[b].offsetLeft);
+    if (narrow() && !wasNarrow) list.forEach((k) => { if (!wins[k].classList.contains('front')) wins[k].hidden = true; });
+    wasNarrow = narrow();
+    const left = opened().sort((a, b) => list.indexOf(a) - list.indexOf(b));
+    left.forEach((k) => { wins[k].hidden = true; });
+    left.forEach((k) => { wins[k].hidden = false; arrange(k); });
+    sync();
+  });
 
   const hideUI = (on) => { document.body.classList.toggle('ui-hidden', on); hideTip(); };
   $('btn-hide-ui').addEventListener('click', () => hideUI(true));
@@ -95,7 +152,7 @@ const LabUI = (function () {
     li.append(t, s);
     $('log-list').prepend(li);
     while ($('log-list').children.length > 40) $('log-list').lastChild.remove();
-    if (sheet.dataset.page !== 'log') logBtn.classList.add('unread');
+    if (!isOpen('log')) logBtn.classList.add('unread');
   }
 
   // ---------- 4. 底部標籤 ----------
@@ -157,5 +214,5 @@ const LabUI = (function () {
   document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !e.target.closest('#sound-menu, #btn-sound')) openSound(false); }, true);
   drawSound();
 
-  return { note, open };
+  return { note, open, isOpen };
 })();
