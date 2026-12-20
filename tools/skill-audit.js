@@ -20,6 +20,9 @@ const sh = (cmd) => {
   catch (e) { return null; }
 };
 
+// 用本地日期；toISOString 會換成 UTC，在台灣會少一天
+const ymd = (d) => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+
 const issues = []; // { area, msg, fix }
 
 // ---- 1. AI 揭露缺口 ----
@@ -28,7 +31,7 @@ for (const st of STATIONS) {
   if (!fs.existsSync(readme)) continue;
   const text = fs.readFileSync(readme, 'utf8');
   const dates = [...text.matchAll(/\|\s*日期(?:（第\s*(\d+)\s*次）)?\s*\|\s*(\d{4})\/(\d{1,2})\/(\d{1,2})\s*\|/g)];
-  if (!dates.length) continue; // 這站還沒有任何 AI 紀錄＝還沒開始或沒用 AI，不算缺口
+  // 表格完全空白也要往下查：只要這站有程式 commit 就算缺口（m4、m5 曾因此漏報）
   const lastNo = Math.max(0, ...dates.map((m) => +(m[1] || 1)));
   let last = null;
   for (const m of dates) {
@@ -49,7 +52,7 @@ for (const st of STATIONS) {
   const dirtyFiles = dirty ? dirty.split('\n').filter((l) => !/README\.md$|notes\.md$/.test(l)) : [];
   if (commits.length || dirtyFiles.length) {
     const parts = [];
-    if (commits.length) parts.push(`${commits.length} 個 commit 在最後一筆紀錄（${last ? last.toISOString().slice(0, 10) : '無'}，第 ${lastNo} 次）之後：${commits.slice(0, 5).map((c) => c.split('\t').slice(1).join(' ')).join('；')}${commits.length > 5 ? '…' : ''}`);
+    if (commits.length) parts.push(`${commits.length} 個 commit 在最後一筆紀錄（${last ? ymd(last) : '無'}，第 ${lastNo} 次）之後：${commits.slice(0, 5).map((c) => c.split('\t').slice(1).join(' ')).join('；')}${commits.length > 5 ? '…' : ''}`);
     if (dirtyFiles.length) parts.push(`${dirtyFiles.length} 個檔案改了還沒 commit（${dirtyFiles.slice(0, 4).map((l) => l.slice(3)).join('、')}${dirtyFiles.length > 4 ? '…' : ''}）`);
     issues.push({ area: `AI 揭露缺口・${st}`, msg: parts.join('；'), fix: `用 ai-disclosure skill 從第 ${lastNo + 1} 次開始補記，寫完給使用者確認` });
   }

@@ -6,6 +6,7 @@
 //   2. 圖示提示：滑鼠移到圖示上（或用 Tab 鍵選到）顯示補充說明
 //   3. 觀察日誌：ecology.js 每發生一件事就呼叫 LabUI.note()
 //   4. 底部工作列：把標本檔案裡的即時狀態抄一份過來，收起檔案也看得到
+//   5. 聲音開關：右下角的喇叭展開四個生態系，各自開關，會記住
 // =============================================================
 const LabUI = (function () {
   const $ = (id) => document.getElementById(id);
@@ -56,6 +57,7 @@ const LabUI = (function () {
 
   // ---------- 2. 圖示提示 ----------
   function showTip(el) {
+    if (el.id === 'btn-sound' && !$('sound-menu').hidden) { hideTip(); return; }   // 選單開著時不要蓋住它
     const body = el.querySelector('.btn-body');     // 實驗按鈕的名字寫在按鈕裡（維度瞬移會變成「返回三維」，所以每次重讀）
     const name = body ? body.querySelector('.btn-text').textContent : el.dataset.tip;
     const sub = body ? body.querySelector('small').textContent : el.dataset.sub;
@@ -121,6 +123,39 @@ const LabUI = (function () {
     clearTimeout(popT); popT = setTimeout(() => pop.classList.remove('on'), 6000);
   }
   new MutationObserver(popHint).observe(hint, { childList: true, characterData: true, subtree: true });
+
+  // ---------- 5. 聲音開關 ----------
+  const VOICE = { love: LoveVoice, shame: ShameVoice, sins: SinsVoice, void: VoidVoice };
+  const SOUND_NOTE = { love: '門鈴', shame: '收音機雜訊', sins: '七種工廠聲', void: '哼鳴、嚎叫' };
+  const soundBtn = $('btn-sound'), menu = $('sound-menu');
+  const spk = (on) => `<svg class="px-icon spk" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9h4v6H2zm4-2h2v10H6zm2-2h2v14H8zm2-2h2v18h-2z${on ? 'M15 9h2v6h-2zM19 6h2v12h-2z' : 'M14 8h2v2h-2zM20 8h2v2h-2zM16 10h4v4h-4zM14 14h2v2h-2zM20 14h2v2h-2z'}"/></svg>`;
+  const off = new Set((store.get('lab-mute') || '').split(',').filter((k) => k in SOUND_NOTE));
+  menu.innerHTML = '<div class="titlebar"><span>聲音</span></div>';
+  Object.keys(SOUND_NOTE).forEach((k) => {
+    const row = document.createElement('button'), icon = $('tab-' + k).querySelector('svg').cloneNode(true);
+    row.className = 'sound-row'; row.dataset.k = k;
+    row.setAttribute('role', 'switch'); row.setAttribute('aria-label', NAME[k] + '的聲音');
+    icon.classList.add('who');
+    row.innerHTML = `<span>${NAME[k]}<small>${SOUND_NOTE[k]}</small></span><span class="sw"></span><b></b>`;
+    row.prepend(icon);
+    row.addEventListener('click', () => { if (!off.delete(k)) off.add(k); store.set('lab-mute', [...off].join(',')); drawSound(); });
+    menu.append(row);
+  });
+  function drawSound() {
+    menu.querySelectorAll('.sound-row').forEach((row) => {
+      const on = !off.has(row.dataset.k);
+      row.setAttribute('aria-checked', String(on));
+      row.querySelector('.sw').innerHTML = spk(on);
+      row.querySelector('b').textContent = on ? '開' : '關';
+    });
+    Object.keys(VOICE).forEach((k) => VOICE[k].setMuted(off.has(k)));
+    soundBtn.innerHTML = spk(Object.keys(VOICE).some((k) => !off.has(k)));   // 有聲音的全關了，喇叭才打叉
+  }
+  function openSound(on) { menu.hidden = !on; soundBtn.setAttribute('aria-expanded', String(on)); }
+  soundBtn.addEventListener('click', () => openSound(menu.hidden));
+  // 點選單以外的地方就收起來
+  document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !e.target.closest('#sound-menu, #btn-sound')) openSound(false); }, true);
+  drawSound();
 
   return { note, open };
 })();

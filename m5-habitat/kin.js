@@ -16,7 +16,7 @@
 // 座標：羞恥的 group.position 一律是競技場區內座標（世界 = 區內 + SHAME_ORIGIN），出門在外也一樣。
 // =============================================================
 const Kin = (function () {
-  const CFG = { OUT_MAX: 3, OUT_GAP: [12, 30], REST: [45, 90], HIDE: [50, 160], SIGHT: 14, PRIDE_SIGHT: 34, SHELTER: 6.5 };
+  const CFG = { OUT_MAX: 3, OUT_GAP: [12, 30], ALARM: 13, REST: [45, 90], HIDE: [50, 160], SIGHT: 14, PRIDE_SIGHT: 34, SHELTER: 6.5 };
   const rnd = (a, b) => a + Math.random() * (b - a), clamp = THREE.MathUtils.clamp, pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
   const said = {};
   function note(key, gap, arr) { const t = clock.getElapsedTime(); if (said[key] && t - said[key] < gap) return; said[key] = t; Ecology.log(pick(arr)); }
@@ -51,7 +51,7 @@ const Kin = (function () {
       }
       if (s.shelter) { if (d < rad + 5) add(dx, dz, d, 0.3); continue; }
       const touch = d < rad * 0.7 + 1, stomp = k === 'wrath' && d < 4.4 && SinGait._state.wrath.air;   // 暴怒跳來跳去的躁動，光是落在旁邊就夠了
-      if ((touch || stomp) && shameCanStartle(s)) { shameBurst(s, k === 'wrath' ? 'wrath' : 'object'); s.fear = 1; if (k === 'wrath') note('stomp', 25, ['暴怒只是經過，旁邊的羞恥就嚇散了']); continue; }
+      if ((touch || stomp) && shameCanStartle(s)) { shameBurst(s, k === 'wrath' ? 'wrath' : 'object', k); s.fear = 1; if (k === 'wrath') note('stomp', 25, ['暴怒只是經過，旁邊的羞恥就嚇散了']); continue; }
       const R = (rad + (k === 'wrath' ? 9 : 6.5)) * away;
       if (d < R) add(dx, dz, d, (1 - d / R) * 2);
     }
@@ -137,6 +137,17 @@ const Kin = (function () {
     const ud = c.group.userData; ud.hurry = ud.chase = true; ud.boost = 1.2 + 2 * s.excite;
     if (s.drive < 0.15) { s.prey = null; s.extraRest = 25; note('gaze3', 10, ['慾看到累了才鬆開目光，羞恥還紅著，很久沒有退', '慾耗盡了力氣離開；那團羞恥還在發燙']); E.planReturn(key, c); }
     return true;
+  }
+
+  // ---------- 羞恥散開的那一聲：嚇退其他物種（2026-12-20 使用者）----------
+  //   愛：往後彈開；正要衝過來抱的就停下來
+  //   貪婪、暴食、嫉妒、慾：放下手上的事，退開一段才敢停。嫉妒看不見羞恥，但是聽得見
+  //   暴怒：照原本的設定，看到東西四散反而痛快，不怕。怠慢什麼都不理、傲慢在高空，也不受影響
+  function alarm(s, cause, by) {
+    const w = W(s);
+    ShameVoice.scatter(w.x, w.z);
+    Bond.startle(w, CFG.ALARM, cause);
+    Ecology.startle(w, CFG.ALARM, by);
   }
 
   // ---------- 夜裡出門：競技場 → 住宅區 → 怠慢身邊 ----------
@@ -248,5 +259,5 @@ const Kin = (function () {
     s.trip = { phase: 'rest', hide: h, rest: rnd(CFG.HIDE[0], CFG.HIDE[1]), path: [], t: 0, still: 0, run: 0, pause: 0, lx: h.x, lz: h.z };
   }
   const hoverY = (s) => (s.trip ? (s.trip.phase === 'rest' ? 1.6 : 2.0) + Nav.groundY(s.group.position.x + SHAME_ORIGIN.x, s.group.position.z + SHAME_ORIGIN.z) : SHAME_HOVER_Y);
-  return { init, feel, prey, update, travel, resolve, hoverY, shy, plan, CFG };
+  return { init, feel, alarm, prey, update, travel, resolve, hoverY, shy, plan, CFG };
 })();

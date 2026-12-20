@@ -4,7 +4,7 @@
 // 使用者：「把地圖周遭加上山等自然環境，讓整體看起來像是真實世界中的一個城鎮」
 //   城鎮＝住宅區、工業區、競技場，坐在一片山谷裡：
 //   平地 → 草坡與樹林 → 山（越高越多岩石，山頂有雪）；一條河從北邊的山流下來，繞過城鎮東邊和南邊，中途有湖；
-//   住宅區的大街往東過橋、進山，盡頭的空地（BASIN）是虛無住的地方
+//   住宅區的大街往東、過了斷橋進山，盡頭的空地（BASIN）是虛無住的地方
 //   越靠近虛無：樹越少、越枯，顏色和光慢慢褪掉，到中心只剩牠和幾塊排成圈的文明遺跡
 // 做法：整片大地是同一張網格（world.js 的 buildBaseTerrain 來問 heightAt），山不是另外疊上去的 → 不會有接縫
 //   山的形狀：脊狀雜訊（ridged noise：1-|雜訊|，尖的那側朝上就是山稜），取樣位置先扭一下，看起來才像被水沖刷過
@@ -110,25 +110,25 @@ const Nature = (function () {
 
   // ---------- 遠山的霧 ----------
   const uni = { uHaze: { value: 0 } };
+  const FOG_PARS = (([a, b]) => `float townD(vec2 p){ return min(${a}, ${b}); }`)(FLAT.map(([x0, z0, x1, z1]) => `length(max(vec2(0.0), max(vec2(${x0}.0, ${z0}.0) - p, p - vec2(${x1}.0, ${z1}.0))))`));
+  const fogCode = (isTree) => [
+      // 越靠近虛無越暗、越沒有顏色（不管從哪裡看，那塊地都是暗的）
+      `float vk = 1.0 - smoothstep(26.0, 125.0, distance(vNW.xz, vec2(${BASIN.x}.0, ${BASIN.z}.0)));`,
+      'float nd = distance(vNW, cameraPosition);',
+      // 鏡頭鑽進樹林時，貼著鏡頭的樹變成網點消失，才不會整個畫面被樹擋住
+      isTree ? 'if (nd < 16.0 && fract(52.98 * fract(dot(floor(gl_FragCoord.xy), vec2(0.0671, 0.00584)))) > (nd - 5.0) / 11.0) discard;' : '',
+      'float nf = 1.0 - exp(-fogDensity * fogDensity * nd * nd);',
+      'float cap = mix(mix(0.30, 0.66, smoothstep(120.0, 560.0, nd)), mix(0.74, 0.92, smoothstep(80.0, 480.0, nd)), uHaze);',
+      'float free = max(smoothstep(0.0, 60.0, townD(vNW.xz)), smoothstep(4.0, 34.0, vNW.y));',   // 城鎮平地 0 → 山 1
+      'gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, min(nf, mix(1.0, cap, free)));',
+      'gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11))), vk * 0.75) * mix(1.0, 0.42, vk);',
+  ].join('\n');
   function airy(mat, isTree) {
     mat.onBeforeCompile = (sh) => {
       sh.uniforms.uHaze = uni.uHaze;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vNW;')
         .replace('#include <fog_vertex>', '#include <fog_vertex>\nvec4 nw = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nnw = instanceMatrix * nw;\n#endif\nvNW = (modelMatrix * nw).xyz;');
-      const rects = FLAT.map(([x0, z0, x1, z1]) => `length(max(vec2(0.0), max(vec2(${x0}.0, ${z0}.0) - p, p - vec2(${x1}.0, ${z1}.0))))`);
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vNW; uniform float uHaze;\nfloat townD(vec2 p){ return min(${rects[0]}, ${rects[1]}); }`)
-        .replace('#include <fog_fragment>', [
-          // 越靠近虛無越暗、越沒有顏色（不管從哪裡看，那塊地都是暗的）
-          `float vk = 1.0 - smoothstep(26.0, 125.0, distance(vNW.xz, vec2(${BASIN.x}.0, ${BASIN.z}.0)));`,
-          'float nd = distance(vNW, cameraPosition);',
-          // 鏡頭鑽進樹林時，貼著鏡頭的樹變成網點消失，才不會整個畫面被樹擋住
-          isTree ? 'if (nd < 16.0 && fract(52.98 * fract(dot(floor(gl_FragCoord.xy), vec2(0.0671, 0.00584)))) > (nd - 5.0) / 11.0) discard;' : '',
-          'float nf = 1.0 - exp(-fogDensity * fogDensity * nd * nd);',
-          'float cap = mix(mix(0.30, 0.66, smoothstep(120.0, 560.0, nd)), mix(0.74, 0.92, smoothstep(80.0, 480.0, nd)), uHaze);',
-          'float free = max(smoothstep(0.0, 60.0, townD(vNW.xz)), smoothstep(4.0, 34.0, vNW.y));',   // 城鎮平地 0 → 山 1
-          'gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, min(nf, mix(1.0, cap, free)));',
-          'gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(dot(gl_FragColor.rgb, vec3(0.3, 0.59, 0.11))), vk * 0.75) * mix(1.0, 0.42, vk);',
-        ].join('\n'));
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vNW; uniform float uHaze;\n' + FOG_PARS).replace('#include <fog_fragment>', fogCode(isTree));
     };
     return mat;
   }
@@ -213,7 +213,6 @@ const Nature = (function () {
   }
 
   // ---------- 水 ----------
-  let waterTex = null;
   function ribbon(line, half, y, uLen) {                     // 沿著曲線鋪一條帶子；y(點, 左右, 第幾成) 給高度
     const P = [], U = [], I = [], dir = new THREE.Vector3(), W = 4;
     let len = 0;
@@ -232,33 +231,108 @@ const Nature = (function () {
     if (g.attributes.normal.getY(0) < 0) { for (let i = 0; i < I.length; i += 3) { const t = I[i]; I[i] = I[i + 1]; I[i + 1] = t; } g.setIndex(I); g.computeVertexNormals(); }
     return g;
   }
+  // 2026-12-20：原本是一張方塊貼圖在平移，看起來像貼紙 → 改成會流動、會反光的水面（怎麼做的寫在 water.js）
   function buildWater(G) {
-    const c = document.createElement('canvas'); c.width = c.height = 128;
-    const g = c.getContext('2d'); g.fillStyle = '#5d8f9c'; g.fillRect(0, 0, 128, 128);
-    for (let i = 0; i < 46; i++) { g.fillStyle = rand() < 0.45 ? 'rgba(206,229,232,0.5)' : 'rgba(58,104,120,0.45)'; g.fillRect(Math.floor(rr(0, 32)) * 4, Math.floor(rr(0, 32)) * 4, 4, Math.floor(rr(2, 7)) * 4); }
-    waterTex = new THREE.CanvasTexture(c); waterTex.wrapS = waterTex.wrapT = THREE.RepeatWrapping; waterTex.repeat.set(2, 1); waterTex.anisotropy = 4;
-    const mat = airy(new THREE.MeshStandardMaterial({ map: waterTex, roughness: 0.35 }));
-    G.add(new THREE.Mesh(ribbon(RIVER, 15, () => WATER_Y, 14), mat));
-    // 湖比河面高 2 公分：兩片水疊在一起才不會閃
-    const lt = waterTex.clone(); lt.needsUpdate = true; lt.repeat.set(5, 5);
-    const lake = new THREE.Mesh(new THREE.CircleGeometry(LAKE.r + 14, 40).rotateX(-Math.PI / 2), airy(new THREE.MeshStandardMaterial({ map: lt, roughness: 0.35 })));
-    lake.position.set(LAKE.x, WATER_Y + 0.06, LAKE.z);
-    G.add(lake);
+    for (let i = 0; i < 184; i++) rand();                    // 舊貼圖用掉的亂數照樣用掉，樹和石頭才會留在原位
+    const bx = bridgeX(), mat = Water.material({ lake: LAKE, piers: [[bx - 9, 0], [bx + 9, 0], [bx - 3.2, 0], [bx + 5, -1]], haze: uni.uHaze, fogPars: FOG_PARS, fog: fogCode(false) });
+    const P = [], F = [], D = [], Z = [], E = [], I = [], W = 12, half = 15, dir = new THREE.Vector3(), line = new THREE.CatmullRomCurve3(RIVER).getPoints((RIVER.length - 1) * 3);
+    const deep = (x, z, y) => y - heightAt(x, z) + 0.08;     // 地面那層整個往下放了 0.08
+    let len = 0;
+    line.forEach((p, i) => {
+      dir.subVectors(line[Math.min(line.length - 1, i + 1)], line[Math.max(0, i - 1)]).normalize();
+      if (i) len += p.distanceTo(line[i - 1]);
+      for (let k = 0; k <= W; k++) {
+        const o = (k / W * 2 - 1) * half, x = p.x - dir.z * o, z = p.z + dir.x * o;
+        P.push(x, WATER_Y, z); F.push(o, len); D.push(dir.x, dir.z); Z.push(deep(x, z, WATER_Y)); E.push(Math.abs(o) / half);
+        if (i && k) { const m = i * (W + 1) + k; I.push(m - W - 2, m - 1, m - W - 1, m - W - 1, m - 1, m); }
+      }
+    });
+    const put = (g, f, d, z, e) => { g.setAttribute('aFlow', new THREE.Float32BufferAttribute(f, 2)); g.setAttribute('aDir', new THREE.Float32BufferAttribute(d, 2)); g.setAttribute('aDepth', new THREE.Float32BufferAttribute(z, 1)); g.setAttribute('aSide', new THREE.Float32BufferAttribute(e, 1)); return g; };
+    const rg = new THREE.BufferGeometry();
+    rg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); rg.setIndex(I);
+    const a = new THREE.Vector3(...P.slice(0, 3)), b = new THREE.Vector3().fromArray(P, I[1] * 3), c = new THREE.Vector3().fromArray(P, I[2] * 3);
+    if (b.sub(a).cross(c.sub(a)).y < 0) for (let q = 0; q < I.length; q += 3) { const t = I[q]; I[q] = I[q + 1]; I[q + 1] = t; }
+    rg.setIndex(I);
+    G.add(new THREE.Mesh(put(rg, F, D, Z, E), mat));
+    // 湖比河面高 6 公分：兩片水疊在一起才不會閃
+    const lg = new THREE.RingGeometry(0.5, LAKE.r + 14, 56, 18).rotateX(-Math.PI / 2).translate(LAKE.x, WATER_Y + 0.06, LAKE.z), q = lg.attributes.position, f = [], d = [], z = [], e = [];
+    for (let i = 0; i < q.count; i++) { f.push(q.getX(i), q.getZ(i)); d.push(0, 1); z.push(deep(q.getX(i), q.getZ(i), WATER_Y + 0.06)); e.push(2); }   // aSide＝2：湖，沒有水流
+    G.add(new THREE.Mesh(put(lg, f, d, z, e), mat));
   }
+  const bridgeX = () => RIVER.reduce((a, p) => (p.x > 100 && p.x < 160 && Math.abs(p.z) < Math.abs(a.z) ? p : a), { x: 130, z: 99 }).x;
 
-  // ---------- 出城的路：住宅區大街往東，過橋、進山 ----------
+  // ---------- 出城的路：住宅區大街往東，過了斷橋進山 ----------
   function buildRoad(G, street) {
     const mat = street.clone();
     mat.map = street.map.clone(); mat.map.needsUpdate = true; mat.map.repeat.set(street.map.repeat.x, 1);
-    airy(mat);
+    airy(mat); breakRoad(mat);
     const r = new THREE.Mesh(ribbon(ROAD, 4, (x, z, t) => Math.max(heightAt(x, z), roadY(t)) + 0.14 - ss(t, 0.9, 1) * 0.5, 6), mat);
     r.receiveShadow = true; G.add(r);
-    const conc = airy(new THREE.MeshStandardMaterial({ color: 0xa39d8f, roughness: 0.95 }));
-    const box = (w, h, d, x, y, z, rz) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), conc); m.position.set(x, y, z); m.rotation.z = rz || 0; m.castShadow = m.receiveShadow = true; G.add(m); };
-    const bx = RIVER.reduce((a, p) => (p.x > 100 && p.x < 160 && Math.abs(p.z) < Math.abs(a.z) ? p : a), { x: 130, z: 99 }).x;
-    box(40, 0.7, 10, bx, -0.3, 0);                                                             // 橋面
-    [-9, 9].forEach((o) => box(1.6, 3, 8.6, bx + o, -2, 0));                                   // 橋墩
-    [-1, 1].forEach((s) => { for (let i = -5; i <= 5; i++) if (!(s > 0 && (i === 1 || i === 2))) box(3.3, 0.8, 0.35, bx + i * 3.55, 0.5 - (rand() < 0.2 ? 0.2 : 0), s * 4.7, rr(-0.03, 0.03)); });   // 欄杆（斷了一截）
+    buildBridge(G);
+  }
+
+  // ---------- 斷橋（2026-12-21 使用者：「過河的橋樑應該已經損毀了」）----------
+  //   人類消失 500 年：中間那段塌進河裡，只剩兩岸的橋頭和橋墩。本來就沒有生物走這裡過河，不影響牠們的路線
+  //   橋面切成 7 條，每條斷在不一樣的地方，斷口才會參差不齊
+  const STRIP = 7, LANE = 10 / STRIP;
+  const WEST = [-5.2, -6.9, -6.1, -7.6, -6.6, -5.4, -7.2], EAST = [11.2, 10.1, 12.3, 11.5, 10.4, 12.0, 13.1];   // 每一條的斷點，離橋中心幾公尺
+  function breakRoad(mat) {                                  // 柏油在斷口前就剝落了；橋中間整段不畫
+    const base = mat.onBeforeCompile, bx = bridgeX();
+    mat.onBeforeCompile = (sh) => {
+      base(sh);
+      const pickAt = (arr, d) => arr.slice(0, -1).reduceRight((rest, v, k) => `(lane < ${k}.5 ? ${(bx + v + d[k]).toFixed(2)} : ${rest})`, (bx + arr[STRIP - 1] + d[STRIP - 1]).toFixed(2));
+      const a = [0.5, 1.2, 0.3, 0.9, 1.6, 0.4, 0.8];
+      sh.fragmentShader = sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        float lane = floor((vNW.z + 5.0) / ${LANE.toFixed(4)});
+        float crumb = 0.22 * sin(vNW.z * 7.0) + 0.12 * sin(vNW.z * 17.0);
+        if (vNW.x > ${pickAt(WEST, a.map((v) => -v))} + crumb && vNW.x < ${pickAt(EAST, a)} + crumb) discard;`);
+    };
+  }
+  function buildBridge(G) {
+    const bx = bridgeX(), parts = [], CONC = 0xa39d8f, DARK = 0x857f72, MOSS = 0x76824f, RUST = 0x7d4d35, TAR = 0x74777d;
+    const M = new THREE.Matrix4(), E = new THREE.Euler();
+    const put = (g, x, y, z, rx, ry, rz, hex) => parts.push([g.applyMatrix4(M.makeRotationFromEuler(E.set(rx || 0, ry || 0, rz || 0)).setPosition(bx + x, y, z)), hex]);
+    const box = (w, h, d, x, y, z, hex, rz, ry, rx) => put(new THREE.BoxGeometry(w, h, d), x, y, z, rx, ry, rz, hex);
+    for (let k = 0; k < STRIP; k++) {
+      const z = -5 + (k + 0.5) * LANE, w = WEST[k], e = EAST[k];
+      box(w + 20, 0.7, LANE, (w - 20) / 2, -0.3, z, CONC); box(20 - e, 0.7, LANE, (20 + e) / 2, -0.3, z, CONC);
+      for (let n = 0; n < 2; n++) {                          // 斷口露出來的鋼筋，生鏽、彎掉
+        const L = rr(0.5, 1.5), zz = z + rr(-0.5, 0.5);
+        if (rand() < 0.8) box(L, 0.07, 0.07, w + L * 0.45, -0.32 - L * 0.12, zz, RUST, rr(-0.55, 0.05), rr(-0.25, 0.25));
+        if (rand() < 0.6) box(L, 0.07, 0.07, e - L * 0.45, -0.32 - L * 0.12, zz, RUST, rr(-0.05, 0.55), rr(-0.25, 0.25));
+      }
+    }
+    [-3.2, 3.2].forEach((z, k) => { box(13.5 + k, 0.8, 0.6, -13 + k / 2, -0.95, z, DARK); box(7, 0.8, 0.6, 16, -0.95, z, DARK); });   // 底下的橫樑
+    box(1.6, 3.2, 8.6, -9, -2.1, 0, CONC); box(1.6, 3, 8.6, 9, -2.2, 0, CONC, -0.07);                                        // 橋墩：東邊那座歪了，上面的橋面已經不在
+    box(1.3, 0.5, 2.6, 9.1, -0.55, -2.2, CONC, 0.1, 0.1); box(1.1, 0.35, 1.7, 9, -0.6, 2.6, CONC, -0.15);
+    // 掉進河裡的橋面：一頭靠著斷口、一頭沉在水裡
+    const slab = (len, x, y, z, rx, ry, rz, n) => {
+      const Q = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(bx + x, y, z);
+      for (let k = 0; k < n; k++) {
+        const L = len + rr(-1.1, 0.6), zz = (k - (n - 1) / 2) * LANE, off = rr(-0.4, 0.4);
+        parts.push([new THREE.BoxGeometry(L, 0.6, LANE).translate(off, 0, zz).applyMatrix4(Q), CONC]);
+        parts.push([new THREE.BoxGeometry(L - rr(0.3, 1), 0.1, LANE).translate(off, 0.34, zz).applyMatrix4(Q), TAR]);
+      }
+    };
+    slab(7.6, -2.6, -1.25, 0.5, 0.05, 0.07, -0.24, 6); slab(5.2, 5.9, -1.3, -0.8, -0.1, -0.16, 0.26, 5);
+    // 欄杆：岸上還留著幾截，有的倒了
+    [-1, 1].forEach((sd) => [-5, -4, -3, 4, 5].forEach((q) => {
+      if (sd > 0 && q === -4) { box(3.3, 0.35, 0.8, q * 3.55, 0.22, sd * 4.2, CONC, 0.02, 0.2); return; }
+      if (sd < 0 && q === 4) return;
+      box(3.3, 0.8, 0.35, q * 3.55, 0.45, sd * 4.75, CONC, rr(-0.05, 0.05), 0, sd * rr(0, 0.14));
+    }));
+    box(3, 0.35, 0.8, -1.2, -1.02, 8.2, CONC, 0.12, 0.7);
+    for (let k = 0; k < 16; k++) {                           // 碎塊：落在斷口下面和岸邊
+      const west = k % 2, q = rr(0.25, 0.75);
+      put(new THREE.DodecahedronGeometry(q, 0), west ? rr(-12.5, -6) : rr(9.5, 14), west ? -1 + rr(-0.15, 0.1) : -0.95 + rr(-0.15, 0.1), (rand() < 0.5 ? -1 : 1) * rr(5.4, 8), rr(0, 3), rr(0, 3), 0, rand() < 0.4 ? MOSS : DARK);
+    }
+    for (let k = 0; k < 20; k++) {                           // 青苔和草：從裂縫長出來
+      const west = rand() < 0.6, x = west ? rr(-19, -8.5) : rr(13.5, 19), side = rand() < 0.7 ? (rand() < 0.5 ? -1 : 1) * rr(3.9, 4.7) : rr(-3.6, 3.6), q = rr(0.2, 0.55);
+      put(new THREE.IcosahedronGeometry(q, 0).scale(1.5, 0.6, 1), x, 0.14, side, 0, rr(0, 3), 0, MOSS);
+    }
+    const m = new THREE.Mesh(merge(parts), airy(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 })));
+    m.name = 'bridge'; m.castShadow = m.receiveShadow = true;
+    G.add(m);
   }
 
   // ---------- 虛無身邊的文明遺跡：規規矩矩排成圈（秩序），但都只剩殘片（遺忘）----------
@@ -290,9 +364,9 @@ const Nature = (function () {
     if (street) buildRoad(group, street);
     camera.far = 1600; camera.updateProjectionMatrix();       // 看得到最遠的山
   }
-  function update(dt, haze) {
+  function update(dt, haze, sky) {
     uni.uHaze.value = haze;
-    if (waterTex) waterTex.offset.y = (waterTex.offset.y - dt * 0.12) % 1;
+    Water.update(dt, sky);
   }
   return { GRID, BASIN, woods, townDist, waterDist, steep, heightAt, tint, airy, init, update };
 })();

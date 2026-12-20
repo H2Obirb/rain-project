@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>生物的聲音・試聽</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #17151a; color: #ece6e2; font: 16px/1.6 "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 40px 20px 64px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 32px 0 10px; }
+  p { margin: 0; color: #b5aca8; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; }
+  button { font: inherit; color: inherit; background: #2a262e; border: 1px solid #4a434f; border-radius: 6px; padding: 10px 18px; cursor: pointer; }
+  button:hover { background: #36303b; }
+  button:focus-visible, input:focus-visible { outline: 2px solid #f0a8b4; outline-offset: 2px; }
+  button[aria-pressed="true"] { background: #f0a8b4; border-color: #f0a8b4; color: #17151a; }
+  label { display: grid; grid-template-columns: 6em 1fr 5em; gap: 14px; align-items: center; padding: 7px 0; }
+  input { width: 100%; accent-color: #f0a8b4; }
+  output { text-align: right; font-variant-numeric: tabular-nums; }
+  canvas { display: block; width: 100%; height: 130px; margin-top: 24px; background: #100e12; border-radius: 6px; }
+  #now { min-height: 1.6em; margin-top: 8px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>生物的聲音・試聽</h1>
+  <p>每按一次都會重新長出一聲，不會完全一樣。建議戴耳機。</p>
+
+  <canvas id="scope" width="1360" height="260" aria-label="聲音的頻率變化圖"></canvas>
+  <p id="now" aria-live="polite">按下面任一個按鈕開始</p>
+
+  <h2>虛無</h2>
+  <div class="row"><button data-k="hum">哼鳴</button><button data-k="howl">嚎叫</button><button data-auto="VOID" aria-pressed="false">連續播放</button></div>
+
+  <h2>愛：用喉嚨模仿門鈴</h2>
+  <div class="row"><button data-k="doorbell">門鈴</button><button data-auto="LOVE" aria-pressed="false">連續播放</button></div>
+
+  <h2>羞恥：收音機雜訊（平常的細碎聲，和散開時的一聲）</h2>
+  <div class="row"><button data-k="mutter">細碎聲</button><button data-k="scatter">散開</button><button data-auto="SHAME" aria-pressed="false">連續播放</button></div>
+
+  <h2>七大罪：像舊工廠的聲音</h2>
+  <div class="row"><button data-k="pride">傲慢・汽笛</button><button data-k="greed">貪婪・數金屬</button><button data-k="wrath">暴怒・引擎</button><button data-k="envy">嫉妒・漏氣</button><button data-k="lust">慾・滑音</button><button data-k="gluttony">暴食・吞嚥</button><button data-k="sloth">怠慢・快停的機器</button><button data-auto="SINS" aria-pressed="false">連續播放</button></div>
+
+  <div class="row" style="margin-top:28px"><button id="stop">停止</button></div>
+
+  <h2>調整：<span id="who">虛無</span></h2>
+  <label>回音<input type="range" id="echo" min="0" max="1" step="0.05" value="0.65"><output></output></label>
+  <label>回音間隔<input type="range" id="gap" min="0.15" max="1.5" step="0.05" value="0.6"><output></output></label>
+  <label>空泛感<input type="range" id="empty" min="0" max="1" step="0.05" value="0.65"><output></output></label>
+  <label>生物抖動<input type="range" id="life" min="0" max="1.5" step="0.05" value="1"><output></output></label>
+  <label>破音<input type="range" id="rough" min="0" max="1" step="0.05" value="0.5"><output></output></label>
+  <label>音高<input type="range" id="pitch" min="-5" max="17" step="1" value="0"><output></output></label>
+  <label>身體大小<input type="range" id="size" min="0.7" max="1.8" step="0.05" value="1.15"><output></output></label>
+  <p>回音和空泛感會立刻改變；抖動、破音、音高、身體大小從下一聲開始。四種生物的設定分開記，播誰就調誰。</p>
+  <div class="row" style="margin-top:14px"><button id="copy">複製目前設定</button></div>
+</main>
+
+<script src="throat.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const IDS = ['echo', 'gap', 'empty', 'life', 'rough', 'size', 'pitch'];
+  const NAME = { hum: '哼鳴', howl: '嚎叫', doorbell: '模仿門鈴', mutter: '細碎聲', scatter: '散開', pride: '傲慢・汽笛', greed: '貪婪・數金屬', wrath: '暴怒・引擎', envy: '嫉妒・漏氣', lust: '慾・滑音', gluttony: '暴食・吞嚥', sloth: '怠慢・快停的機器' };
+  const WHO = { VOID: '虛無', LOVE: '愛', SHAME: '羞恥', SINS: '七大罪' }, LOUD = { mutter: 0.7 };   // 細碎聲比散開小聲，比例和遊戲裡一樣
+  const val = () => Object.fromEntries(IDS.map((k) => [k, +$(k).value]));
+  // 每種生物各有一組滑桿的值
+  const SET = { VOID: { ...Throat.PRESET.VOID }, LOVE: { ...Throat.PRESET.LOVE }, SHAME: { ...Throat.PRESET.SHAME }, SINS: { ...Throat.PRESET.SINS } };
+  let who = 'VOID';
+  function turnTo(w) {
+    who = w; $('who').textContent = WHO[w];
+    IDS.forEach((k) => { $(k).value = SET[w][k]; }); show();
+    if (space) space.set(val());
+  }
+  let ctx, space, ana, master, src, timer;
+
+  function wake() {
+    if (!ctx) {
+      ctx = new AudioContext();
+      master = ctx.createGain(); ana = ctx.createAnalyser(); ana.fftSize = 2048; ana.smoothingTimeConstant = 0.4;
+      master.connect(ana); ana.connect(ctx.destination);
+      newSpace(); draw();
+    }
+    return ctx.resume();
+  }
+  function newSpace() { space = Throat.Space(ctx, master); space.set(val()); }
+  async function play(kind) {
+    const w = Object.keys(WHO).find((k) => Throat[k].includes(kind));
+    if (w !== who) turnTo(w);
+    await wake();
+    if (src) { const s = src; s.g.gain.setTargetAtTime(0, ctx.currentTime, 0.05); s.n.stop(ctx.currentTime + 0.3); }
+    const n = ctx.createBufferSource(), g = ctx.createGain();
+    n.buffer = Throat.make(ctx, kind, val());
+    g.gain.value = LOUD[kind] || 1;
+    n.connect(g); g.connect(space.input); n.start(ctx.currentTime + 0.05);
+    src = { n, g };
+    n.onended = () => { if (src && src.n === n) src = null; };
+    $('now').textContent = NAME[kind];
+    return n.buffer.duration;
+  }
+  const AUTO = document.querySelectorAll('[data-auto]');
+  function autoOff() { clearTimeout(timer); AUTO.forEach((b) => b.setAttribute('aria-pressed', 'false')); }
+  let last = '';
+  async function loop(who) {
+    if (who === 'SHAME') {                                   // 羞恥：固定拍子，偶爾散開
+      const burst = last === 'mutter' && Math.random() < 0.15;
+      last = burst ? 'scatter' : 'mutter';
+      await play(last);
+      timer = setTimeout(() => loop(who), burst ? 4200 : 2600);
+      return;
+    }
+    const list = Throat[who].filter((k) => k !== last || Throat[who].length === 1);
+    last = list[Math.floor(Math.random() * list.length)];
+    const d = await play(last);
+    timer = setTimeout(() => loop(who), (d + 2.5 + Math.random() * 5 + val().empty * 3) * 1000);   // 叫聲之間留安靜
+  }
+  document.querySelectorAll('[data-k]').forEach((b) => { b.onclick = () => { autoOff(); play(b.dataset.k); }; });
+  AUTO.forEach((b) => { b.onclick = () => {
+    const on = b.getAttribute('aria-pressed') !== 'true';
+    autoOff();
+    if (on) { b.setAttribute('aria-pressed', 'true'); loop(b.dataset.auto); }
+  }; });
+  function silence() {
+    autoOff();
+    if (src) { src.n.stop(); src = null; }
+    if (ctx) { const m = master; m.gain.setTargetAtTime(0, ctx.currentTime, 0.05); setTimeout(() => m.disconnect(), 400); master = ctx.createGain(); master.connect(ana); newSpace(); }   // 換一個空間，殘留的回音才會停
+  }
+  $('stop').onclick = () => { silence(); $('now').textContent = '停止'; };
+  function show() { IDS.forEach((k) => { $(k).nextElementSibling.textContent = k === 'pitch' ? (+$(k).value > 0 ? '+' : '') + $(k).value + ' 半音' : k === 'gap' ? (+$(k).value).toFixed(2) + ' 秒' : Math.round($(k).value * 100) + '%'; }); }
+  IDS.forEach((k) => { $(k).oninput = () => { SET[who][k] = +$(k).value; show(); if (space) space.set(val()); }; });
+  $('copy').onclick = async () => {
+    const s = $('who').textContent + ' ' + JSON.stringify(val());
+    try { await navigator.clipboard.writeText(s); $('now').textContent = '已複製：' + s; } catch (e) { $('now').textContent = s; }
+  };
+  turnTo('VOID');
+
+  // 頻率圖：橫的是時間，直的是音高（低在下）
+  function draw() {
+    const c = $('scope'), g = c.getContext('2d'), bins = new Uint8Array(ana.frequencyBinCount);
+    (function tick() {
+      ana.getByteFrequencyData(bins);
+      g.drawImage(c, -2, 0);
+      for (let y = 0; y < c.height; y++) {
+        const f = 80 * Math.pow(60, 1 - y / c.height), v = bins[Math.min(bins.length - 1, Math.round(f / ctx.sampleRate * ana.fftSize))] / 255;
+        g.fillStyle = `rgb(${16 + 224 * v * v},${14 + 154 * v * v},${18 + 162 * v * v})`;
+        g.fillRect(c.width - 2, y, 2, 1);
+      }
+      requestAnimationFrame(tick);
+    })();
+  }
+</script>
+</body>
+</html>

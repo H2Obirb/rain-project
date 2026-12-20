@@ -1,217 +1,133 @@
 // ============================================================
-// 愛的聲音（VoidVoice）— 生物的「叫聲」，不是背景音樂
-// 用 Tone.js（Web Audio 合成，不需要音檔）
+// 虛無的聲音（VoidVoice）— 生物的「叫聲」，不是背景音樂
+// 叫聲在 throat.js：哼鳴、嚎叫，每次都重新算出一聲，不需要音檔
 //
-// 聲音靈感來自聖經對天使／活物的描寫：
-//  - 以西結書 1:24：翅膀聲「如大水的聲音」      → 一陣寬頻的「水聲」噪音
-//  - 啟示錄 1:15／14:2：聲音「如眾水」「如吹號」 → 一個身體同時發出好幾個聲音
-//  - 以賽亞書 6:3：撒拉弗呼喊「聖哉」            → 有母音的人聲，但不是人
+// 2026-12-20 使用者：
+//   - 虛無只用這兩種叫聲（純音試過後拿掉了）；原本的「眾水」合唱不要了（舊版在 git 裡：85798f8）
+//   - 待在其他生態系（愛、羞恥、七大罪）時，也有機率聽到牠微微的聲音
 //
-// 生物感的做法（不是和弦，是「一口氣叫出來」）：
-//  1. 鋸齒波（像聲帶）→ 三個共振峰濾波器（像嘴巴形狀）→ 母音 u→a→o 隨叫聲張開再合上
-//  2. 音高滑行：升上去、停住、慢慢落下（像鯨歌、鹿鳴）
-//  3. 顫音（vibrato）一開始沒有，叫到一半才慢慢出現（像呼吸不穩）
-//  4. 三個聲音疊在一起（主音＋五度＋八度，各自微微走音）＝「眾水」
-//  5. 很遠的回聲：乒乓延遲＋長殘響
-//
-// 持續循環：預設關閉（瀏覽器規定要點擊才能出聲），開啟後每 12～20 秒接著叫下一輪（每輪內容隨機不同），
-// 只有「虛無」在場、分頁可見時才叫。
+// 在虛無身邊：每 12～20 秒叫一次；按指令（吞噬等）一定是嚎叫
+// 在別的地方：每隔一陣子有機率傳來一聲，很小、很悶、回音很長，
+//   而且聽得出方向：從鏡頭看出去，深山在哪一邊，聲音就偏哪一邊
+// 瀏覽器規定要先點擊才能出聲；分頁沒在看就不叫。
 // ============================================================
 const VoidVoice = (() => {
-  let ready = false;       // 音訊鏈是否建好
-  let enabled = false;     // 使用者有沒有開聲音
-  let active = false;      // 目前是不是「虛無」這個物種在場
-  let timer = null;        // 下一次呼喚的計時器
-  let lastCallAt = 0;      // 上次呼喚的毫秒時間（冷卻用）
-  let panner, chirps, water, waterFilter;
-  let waterFree = 0, chirpFree = [0, 0];   // 每個發聲器上一聲完全收尾的時間
+  // 數字和 voice-lab.html 的滑桿一樣。回音、回音間隔（秒）、空泛感／抖動、破音、身體大小
+  const BODY = { life: 1, rough: 0.5, size: 1.15 };
+  const NEAR = { space: { echo: 0.65, gap: 0.6, empty: 0.65 }, volume: 0.45, muffle: 20000 };
+  const FAR = { space: { echo: 0.8, gap: 0.95, empty: 0.95 }, volume: 0.06, muffle: 1100 };   // muffle：隔著山，只剩多低的聲音過得來（Hz）
+  const NEAR_GAP = [12, 20];     // 在牠身邊，隔幾秒叫一次
+  const FAR_GAP = [20, 40];      // 在別的地方，隔幾秒「擲一次骰子」
+  const FAR_CHANCE = 0.35;       // 擲到的機率 → 平均大約一分半聽到一次
+
+  let enabled = false;     // 聲音開了沒
+  let active = false;      // 鏡頭是不是在虛無身邊
+  let timer = null;        // 下一次叫的計時器
+  let lastCallAt = 0;      // 上次叫的毫秒時間（冷卻用）
+  let lastKind = '';       // 上一種叫聲
+  let streak = 0;          // 同一種連續叫了幾次（最多兩次，才不會變成固定輪流）
+  let near = null, far = null;
+  let muted = false;       // 使用者在右下角把虛無的聲音關掉
 
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
   const rand = (a, b) => a + Math.random() * (b - a);
-  const hz = (note) => Tone.Frequency(note).toFrequency();
+  const audio = () => Tone.getContext().rawContext;
 
-  // 母音的三個共振峰頻率（Hz）：u（嘴小）→ a（嘴大）→ o（嘴圓）
-  const VOWEL_U = [325, 700, 2530];
-  const VOWEL_A = [800, 1150, 2900];
-  const VOWEL_O = [450, 800, 2830];
-
-  // 叫聲的三種「姿勢」：[起音, 最高音, 結尾音]（D 大調五聲，偏高的女聲／童聲音域）
-  const SHAPES = [
-    { name: '呼喚', notes: ['D4', 'A4', 'F#4'], dur: [5, 7] },   // 升上去再落下
-    { name: '嘆息', notes: ['A4', 'A4', 'D4'], dur: [6, 8] },    // 高處停住，慢慢滑下
-    { name: '應答', notes: ['F#4', 'B4', 'A4'], dur: [4, 5.5] }, // 短一點，像在回應誰
-  ];
-
-  function build() {
-    const limiter = new Tone.Limiter(-3).toDestination();
-
-    // 超長殘響（空間感）
-    const reverb = new Tone.Reverb({ decay: 12, preDelay: 0.08, wet: 0.7 });
-    reverb.connect(limiter);
-    build.reverb = reverb;
-
-    // 回聲：左右彈來彈去，每次變小聲
-    const echo = new Tone.PingPongDelay({ delayTime: '4n.', feedback: 0.5, wet: 0.4 });
-    echo.connect(reverb);
-
-    // 位置：每次叫會在左右慢慢飄
-    panner = new Tone.Panner(0).connect(echo);
-
-    // 高處的鳥啾聲（短促往上滑的正弦波，主要交給回聲延伸）
-    chirps = [0, 1].map(() => new Tone.Synth({
-      oscillator: { type: 'sine' },
-      envelope: { attack: 0.02, decay: 0.25, sustain: 0, release: 0.6 },
-      volume: -16,
-    }).connect(echo));
-
-    // 「大水」：棕噪音（低沉的沙沙聲）慢慢漲起來又退下去，像翅膀搧動
-    waterFilter = new Tone.Filter(500, 'lowpass', -24).connect(reverb);
-    water = new Tone.NoiseSynth({
-      noise: { type: 'brown' },
-      envelope: { attack: 2.5, decay: 1.5, sustain: 0, release: 3.5 },
-      volume: -16,
-    }).connect(waterFilter);
+  // 一條聲音的路：回音與殘響 → 隔多遠（悶不悶）→ 左右 → 音量
+  function route(o) {
+    const c = audio(), muffle = c.createBiquadFilter(), pan = c.createStereoPanner(), vol = c.createGain();
+    muffle.type = 'lowpass'; muffle.frequency.value = o.muffle; muffle.Q.value = 0.5;
+    vol.gain.value = muted ? 0 : o.volume;
+    muffle.connect(pan); pan.connect(vol); vol.connect(c.destination);
+    const space = Throat.Space(c, muffle);
+    space.set(o.space);
+    return { input: space.input, pan, vol, volume: o.volume };
   }
 
-  // 一個「嘴巴」發出的聲音。t=開始時間；freqs=[起,峰,尾]（Hz）；dur=秒；levelDb=音量
-  function voice(t, freqs, dur, levelDb, detuneCents) {
-    const [f0, f1, f2] = freqs;
+  function sound(kind, to) {
+    if (muted) return;
+    const c = audio(), src = c.createBufferSource();
+    src.buffer = Throat.make(c, kind, BODY);
+    src.connect(to.input);
+    src.onended = () => src.disconnect();
+    src.start(c.currentTime + 0.1);
+    streak = kind === lastKind ? streak + 1 : 1;
+    lastKind = kind;
+  }
+  const nextKind = () => pick(Throat.VOID.filter((k) => k !== lastKind || streak < 2));
 
-    // 聲帶：鋸齒波
-    const osc = new Tone.Oscillator({ type: 'sawtooth', frequency: f0, detune: detuneCents }).start(t);
-    // 音高滑行：0→45% 升到最高，之後慢慢落到尾音
-    osc.frequency.setValueAtTime(f0, t);
-    osc.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.45);
-    osc.frequency.exponentialRampToValueAtTime(f2, t + dur);
-
-    // 顫音：前半段幾乎沒有，後面慢慢抖起來
-    const vib = new Tone.LFO({ frequency: rand(4.6, 5.8), min: -28, max: 28 }).start(t);
-    vib.amplitude.setValueAtTime(0, t);
-    vib.amplitude.linearRampToValueAtTime(0.9, t + dur * 0.7);
-    vib.connect(osc.detune);
-
-    // 嘴巴：三個共振峰，母音 u → a → o
-    const env = new Tone.Gain(0);
-    env.gain.setValueAtTime(0, t);
-    env.gain.linearRampToValueAtTime(Tone.dbToGain(levelDb), t + dur * 0.3);
-    env.gain.setValueAtTime(Tone.dbToGain(levelDb), t + dur * 0.55);
-    env.gain.linearRampToValueAtTime(0, t + dur);
-    env.connect(panner);
-
-    const formantGains = [1.0, 0.55, 0.3]; // 低共振峰最響
-    const parts = [osc, vib, env];
-    for (let i = 0; i < 3; i++) {
-      const filt = new Tone.Filter({ type: 'bandpass', Q: 9, frequency: VOWEL_U[i] });
-      filt.frequency.setValueAtTime(VOWEL_U[i], t);
-      filt.frequency.linearRampToValueAtTime(VOWEL_A[i], t + dur * 0.4);
-      filt.frequency.linearRampToValueAtTime(VOWEL_O[i], t + dur);
-      const g = new Tone.Gain(formantGains[i]);
-      osc.connect(filt);
-      filt.connect(g);
-      g.connect(env);
-      parts.push(filt, g);
-    }
-
-    // 叫完把這批節點清掉，不留垃圾
-    osc.stop(t + dur + 0.1);
-    setTimeout(() => parts.forEach((p) => p.dispose()), (dur + 1.5) * 1000 + Math.max(0, (t - Tone.now()) * 1000));
+  // 深山在鏡頭的哪一邊：-1 左、1 右
+  function side() {
+    if (typeof camera === 'undefined' || typeof Nature === 'undefined') return 0;
+    const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+    const dx = Nature.BASIN.x - camera.position.x, dz = Nature.BASIN.z - camera.position.z;
+    return (right.x * dx + right.z * dz) / (Math.hypot(dx, dz) || 1);
   }
 
-  // 一次「呼喚」。strength：1 平常；1.4 擁抱時更飽滿
+  // 在牠身邊叫一聲。strength 大於 1＝指令觸發，一定是嚎叫
   function call(strength = 1) {
-    if (!ready || !enabled) return;
+    if (!enabled) return;
     lastCallAt = Date.now();
-    const t = Tone.now() + 0.1;
-
-    const shape = pick(SHAPES);
-    const dur = rand(shape.dur[0], shape.dur[1]) * strength;
-    const base = shape.notes.map(hz);
-
-    // 位置：慢慢從一邊飄到另一邊
-    const startPan = rand(-0.7, 0.7);
-    panner.pan.cancelScheduledValues(t);
-    panner.pan.setValueAtTime(startPan, t);
-    panner.pan.linearRampToValueAtTime(-startPan * 0.6, t + dur + 3);
-
-    // 1) 「大水」先漲起來（翅膀聲）
-    waterFilter.frequency.setValueAtTime(350, t);
-    waterFilter.frequency.exponentialRampToValueAtTime(1400, t + dur * 0.5);
-    // FIXED-038: 上一聲還沒收尾就排下一聲，Tone.js 會報錯；錯誤又中斷了虛無的指令 → 之後三個按鈕全部沒反應
-    //   水聲：還沒退完就不重疊；鳥啾：兩聲各用一個發聲器；embrace 出錯也不會再傳出去
-    if (t > waterFree) {
-      water.volume.value = -16 + (strength - 1) * 4;
-      water.triggerAttackRelease(dur * 0.8, t);
-      waterFree = t + dur * 0.8 + 3.7;
-    }
-
-    // 2) 三個聲音疊成「眾水」：主音、五度、低八度，各自微微走音
-    const lvl = -4 + (strength - 1) * 4;
-    voice(t + 0.3, base, dur, lvl, rand(-6, 6));
-    voice(t + 0.5, base.map((f) => f * 1.5), dur * 0.95, lvl - 5, rand(-10, 10));
-    voice(t + 0.4, base.map((f) => f * 0.5), dur * 1.05, lvl - 3, rand(-8, 8));
-
-    // 3) 高處偶爾一兩聲鳥啾（約 6 成機率），交給回聲去延伸
-    if (Math.random() < 0.6) {
-      const n = Math.random() < 0.5 ? 1 : 2;
-      for (let i = 0; i < n; i++) {
-        const ct = t + dur * rand(0.5, 0.9) + i * 0.45, chirp = chirps[i];
-        if (ct < chirpFree[i]) continue;
-        chirpFree[i] = ct + 1;
-        const from = hz(pick(['A5', 'B5']));
-        chirp.triggerAttackRelease(from, 0.25, ct, 0.7);
-        chirp.frequency.setValueAtTime(from, ct);
-        chirp.frequency.exponentialRampToValueAtTime(from * 1.25, ct + 0.2);
-      }
-    }
+    sound(strength > 1 ? 'howl' : nextKind(), near);
+  }
+  // 從遠方傳來一聲
+  function distant() {
+    if (!enabled) return;
+    far.pan.pan.value = side() * 0.7;
+    sound(nextKind(), far);
   }
 
-  // 排下一次呼喚：12～20 秒後（持續循環，不要叫一輪就沒了）
   function scheduleNext(firstDelay) {
     clearTimeout(timer);
-    if (!enabled || !active) return;
-    const delay = firstDelay !== undefined ? firstDelay : rand(12000, 20000);
+    if (!enabled) return;
+    const gap = active ? NEAR_GAP : FAR_GAP;
     timer = setTimeout(() => {
-      if (document.hidden) { scheduleNext(); return; } // 分頁沒在看就不叫
-      call(1);
+      if (!document.hidden) {
+        if (active) call(1);
+        else if (Math.random() < FAR_CHANCE) distant();
+      }
       scheduleNext();
-    }, delay);
+    }, firstDelay !== undefined ? firstDelay : rand(gap[0], gap[1]) * 1000);
   }
 
   return {
     // 開啟聲音（sketch.js 在使用者第一次點擊時呼叫）：必須在使用者點擊事件裡呼叫（瀏覽器規定）
-    async toggle(isLove) {
-      if (typeof Tone === 'undefined') return false; // CDN 沒載到
+    async toggle(isVoid) {
+      if (typeof Tone === 'undefined' || typeof Throat === 'undefined') return false; // 檔案沒載到
       if (!enabled) {
-        active = !!isLove; // 按下當下「虛無」有沒有在場，先登記好，第一聲才不會被略過
+        active = !!isVoid;
         await Tone.start();
-        if (!ready) {
-          build();
-          await build.reverb.generate(); // 殘響要先算好才不會前幾秒沒聲音
-          ready = true;
-        }
+        if (!near) { near = route(NEAR); far = route(FAR); }
         enabled = true;
-        scheduleNext(2500); // 打開後 2.5 秒先叫一聲，讓使用者知道有開
+        scheduleNext(active ? 2500 : undefined);
       } else {
         enabled = false;
         clearTimeout(timer);
       }
       return enabled;
     },
-    // 切換物種時呼叫：只有「虛無」在場才會叫
-    setActive(isLove) {
-      const wasActive = active;
-      active = isLove;
-      if (!isLove) clearTimeout(timer);
-      else if (!wasActive) scheduleNext(1500); // 切回來 1.5 秒後就接著叫；重複通知「虛無還在場」時不重排計時
+    // 切換物種時呼叫：到虛無身邊 1.5 秒後叫；離開就改成遠方的叫聲。重複通知時不重排計時
+    setActive(isVoid) {
+      if (active === !!isVoid) return;
+      active = !!isVoid;
+      scheduleNext(active ? 1500 : undefined);
     },
-    // 擁抱時叫得更飽滿（10 秒冷卻，避免連按變吵）
+    // 按指令時嚎叫（10 秒冷卻，避免連按變吵）
     embrace() {
       if (!enabled || !active) return;
       if (Date.now() - lastCallAt < 10000) return;
-      try { call(1.4); } catch (e) { console.warn('虛無的叫聲沒排上', e); }
+      try { call(1.4); } catch (e) { console.warn('虛無的叫聲沒排上', e); }   // FIXED-038: 聲音出錯不能中斷虛無的指令，不然按鈕會全部沒反應
       scheduleNext();
     },
+    // 右下角的聲音開關（身邊和遠方一起管）：關掉時連回音一起收掉；人在虛無身邊時，打開後很快叫一聲
+    setMuted(on) {
+      if (muted === !!on) return;
+      muted = !!on;
+      [near, far].forEach((r) => r && r.vol.gain.setTargetAtTime(muted ? 0 : r.volume, audio().currentTime, 0.05));
+      if (!muted) scheduleNext(active ? 500 : undefined);
+    },
     call,
+    distant,
     get enabled() { return enabled; },
   };
 })();

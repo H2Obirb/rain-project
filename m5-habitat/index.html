@@ -278,7 +278,10 @@
       </div>
       </div>
       <div class="tag-clock"><span id="tag-time"></span></div>
+      <button id="btn-sound" class="tray-btn" data-tip="聲音" data-sub="四個生態系分開開關" aria-label="聲音" aria-expanded="false" aria-controls="sound-menu"></button>
     </footer>
+    <!-- 聲音開關：從右下角的喇叭展開，四列由 ui.js 產生 -->
+    <section class="sound-menu" id="sound-menu" aria-label="聲音開關" hidden></section>
     <p class="hint-pop" id="hint-pop" aria-live="polite"></p>
   </div>
   <!-- 介面藏起來時，留一顆小圖示可以叫回來（不會按 H 的人也找得到） -->
@@ -287,9 +290,13 @@
 
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+  <script src="throat.js"></script> <!-- M5：生物的喉嚨（所有生物共用） -->
   <script src="love-voice.js"></script>
   <script src="void-voice.js"></script>
+  <script src="shame-voice.js"></script>
+  <script src="sins-voice.js"></script>
   <script src="sketch.js"></script>
+  <script src="water.js"></script> <!-- M5：河和湖的水面 -->
   <script src="nature.js"></script> <!-- M5：城鎮周圍的山、樹林、河 -->
   <script src="world.js"></script> <!-- M5：日夜輪替、各區氣氛濾鏡、兩區交界 -->
   <script src="view.js"></script> <!-- M5：整張地圖自由移動視角、點任何生物跟過去 -->

@@ -758,6 +758,44 @@ const Ecology = (function () {
     }
   }
 
+  // 羞恥散開的那一聲（kin.js 的 alarm 呼叫）：附近的罪退開一段，過幾秒才繼續
+  const SCARED = { greed: ['貪婪被羞恥的聲音嚇到，抱緊自己退開了', '尖細的一聲，貪婪立刻縮手往後退'], gluttony: ['羞恥散開的聲音很尖，暴食連吃的都不顧，退開了', '暴食被嚇了一跳，轉身就走'],
+    envy: ['嫉妒看不見羞恥，卻被牠的聲音嚇得退開', '不知道哪裡傳來尖細的一聲，嫉妒繞開了'], lust: ['羞恥散開的聲音刺了慾一下，牠鬆開目光退遠了', '慾被那一聲嚇得縮了回去'] };
+  function startle(w, range, by) {
+    if (!ready || isSinsActionRunning) return;
+    const t = clock.getElapsedTime();
+    for (const key in SCARED) {
+      const s = st[key], c = sinCreatures[key];
+      if (!s || !c) continue;
+      const b = c.group.userData.basePos, here = worldOf(b), d = hdist(here, w);
+      if (d > range || t < (s.scareAt || 0) || s.phase === 'return' || nearGate(here) || s.waitGate) continue;   // 巷口很窄，在那裡不亂跑
+      // 往反方向找一個走得到的地方
+      const away = Math.atan2(here.x - w.x, here.z - w.z);
+      let ok = false, to = null;
+      for (const [off, far] of [11, 6].flatMap((q) => [0, 0.5, -0.5, 1, -1, 1.5, -1.5].map((o) => [o, q]))) {   // 先找遠的，窄的地方就退近一點
+        to = { x: here.x + Math.sin(away + off) * far, z: here.z + Math.cos(away + off) * far };
+        if (s.phase === 'home') {
+          const q = toLocal(to.x, to.z);
+          if (!sinsInside(q) || sinsClear(q.x, q.z) < SINS_MOVE[key].r) continue;
+          const way = pathToCell(b.x, b.z, SINS_MOVE[key].r + 0.12, q.x, q.z, key);
+          if (way && way.length) { c.group.userData.roam.path = way; c.group.userData.roam.rest = 0; ok = true; }
+        } else if (Nav.clearAt(key, to.x, to.z) >= SINS_MOVE[key].r * 0.8) ok = planInCity(key, c, to, false);
+        if (ok) break;
+      }
+      if (s.phase === 'home' && !ok) continue;                 // 老家巷子窄，沒路可退就算了
+      s.scareAt = t + 15;                                      // 剛被嚇過，一陣子內不會再嚇到
+      log(pick(SCARED[key]));
+      if (s.phase === 'home') continue;
+      if (!ok) hold(c, 2);
+      if (s.phase === 'eat' && s.relic) { giveBackRelic(s.relic); s.relic.userData.ecoReserved = null; s.relic = null; }   // 吃到一半的掉回地上
+      s.counterAt = undefined; s.contested = null;
+      clearBeam(s); restoreY(c, s);
+      s.victim = null; s.prey = null; s.preyCd = 12; s.pause = 2.5;
+      s.prowl = { x: to.x, z: to.z, axis: 'x' };
+      s.phase = 'out'; s.scared = 4; s.replanT = 0;
+    }
+  }
+
   function giveWay(key, c, s) {
     s.waitT = 0;
     log(`巷口被堵著，${NAME[key]}等了一會兒，轉身回去了`);
@@ -892,6 +930,11 @@ const Ecology = (function () {
         s.drive *= 0.5; planReturn(key, c);
         continue;
       }
+      if (s.scared > 0) {                                      // 被羞恥嚇到：先跑遠一點，別的事等一下
+        s.scared -= dt; ud.boost = CFG.CHASE_BOOST; ud.chase = road;
+        if (!m.path.length) hold(c, 0.3);
+        continue;
+      }
       const motive = MOTIVE[key];
       if (motive === 'forage') forageTick(key, c, s, dt);
       else if (motive === 'patrol') patrolTick(key, c, s, dt);
@@ -930,5 +973,5 @@ const Ecology = (function () {
     if (logEl) logEl.style.display = species === 'void' ? 'none' : '';   // 虛無那裡要安靜：不跳鎮上的消息（日誌照記）
   }
 
-  return { init, update, onGround, onSpecies, log, pathToCell, CFG, history, _state: st };
+  return { init, update, startle, onGround, onSpecies, log, pathToCell, CFG, history, _state: st };
 })();

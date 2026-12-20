@@ -226,7 +226,7 @@ const World = (function () {
     road(G, street, 46, SINS_ORIGIN.z - 16, 0x6f8a3c);
     // 西：住宅區的大街（z=0）往西延伸，直直通進競技場的缺口
     road(westward(G), street, -67, SHAME_ORIGIN.x + 20, 0x8a7c58);
-    // 東：同一條大街往另一頭出城，過橋之後進山（後半段在 nature.js）
+    // 東：同一條大街往另一頭出城，過了斷橋之後進山（後半段在 nature.js）
     road(westward(G), street, 67, 110, 0x6f8a3c);
     return street.material;
   }
@@ -534,7 +534,7 @@ const World = (function () {
     }
     World.lampLevel = 0.12 + 0.88 * Math.min(1, N + K * 0.5);   // 工業區的化技燈：夜晚全亮、白天幾乎熄掉
     World.night = N;
-    Nature.update(dt, cur.haze);
+    Nature.update(dt, cur.haze, skyMat && skyMat.uniforms);
   }
 
   function init() {

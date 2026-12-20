@@ -265,6 +265,7 @@ const Bond = (function () {
     for (const a of loveAgents) {
       if (a.dead || a.dying || !a.group) continue;
       const m = mind(a), p = a.group.position;
+      if (m.jolt > 0) jump(a, m, p, dt);
       const v = dt > 0 ? Math.min(12, Math.hypot(p.x - m.px, p.z - m.pz) / dt) : 0;
       m.px = p.x; m.pz = p.z; m.v += (v - m.v) * Math.min(1, dt * 4);
       if (Math.hypot(p.x - SHAME_ORIGIN.x, p.z - SHAME_ORIGIN.z) > 55 && !shameAgents.some((s) => s.trip)) continue;   // 有羞恥在外面走動時，城裡的愛也要看
@@ -276,6 +277,28 @@ const Bond = (function () {
       near.push(a);
     }
     Kin.update(dt);
+  }
+
+  // ---------- 被羞恥散開的聲音嚇到：往後彈開 ----------
+  function startle(w, range, cause) {
+    const t = clock.getElapsedTime();
+    for (const a of loveAgents) {
+      if (a.dead || a.dying || !a.group) continue;
+      const p = a.group.position, dx = p.x - w.x, dz = p.z - w.z, d = Math.hypot(dx, dz) || 0.01, m = mind(a), ai = a.ai, v = ai.visit;
+      if (d > range || !['wander', 'forage', 'visit'].includes(ai.state) || t < (m.joltAt || 0)) continue;   // 正在救同伴、互相擁抱、倒下的不受影響
+      m.joltAt = t + 8;
+      m.jolt = 0.9; m.jx = dx / d; m.jz = dz / d;
+      if (v && v.phase === 'wait') v.creep = 0;
+      if (v && v.phase === 'rush' && !(cause === 'love' && d < 5)) { m.patience = clamp(m.patience + 0.1, 0.15, 0.92); v.phase = 'sorry'; v.t = 0; }   // 還沒抱到就被嚇住（抱到的那隻照原本的規則走）
+      if (ai.state === 'wander') ai.retargetT = 0;
+      note('jolt', 25, ['羞恥散開時尖細的一聲，把旁邊的愛嚇得往後彈開', '愛被羞恥的聲音嚇了一跳，退遠了一點']);
+    }
+  }
+  function jump(a, m, p, dt) {
+    const s = 9 * m.jolt * dt, nx = p.x + m.jx * s, nz = p.z + m.jz * s;
+    m.jolt -= dt;
+    if (inRange(nx, nz, 1) && !loveBlocked(nx, nz, LOVE_BODY_R)) { p.x = nx; p.z = nz; m.px += m.jx * s; m.pz += m.jz * s; }   // 這一下不算「愛動得很快」，不然羞恥又會更怕
+    else m.jolt = 0;
   }
 
   // ---------- 羞恥：對每一隻愛的反應 ----------
@@ -344,5 +367,5 @@ const Bond = (function () {
     const first = loveAgents[0];           // 開場不久就有一隻愛想去看看（不然要等一分多鐘）
     if (first) { first.bond.longing = 0.9; loveWith(first, () => { loveEnergy = Math.max(loveEnergy, 0.9); }); }
   }
-  return { init, update, feel, longing, rescueRoute, inSins, tickLove, begin, outside, inRange, clampRange, trustOf, comfort, CFG };
+  return { init, update, feel, startle, longing, rescueRoute, inSins, tickLove, begin, outside, inRange, clampRange, trustOf, comfort, CFG };
 })();

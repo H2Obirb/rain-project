@@ -110,6 +110,7 @@ const SHAME_POP = 8;              // 族群數量
 const SHAME_SCALE = 0.5;          // 縮小成原本的一半
 const SHAME_ARENA_A = 12.5, SHAME_ARENA_B = 16.0;  // 可活動的橢圓範圍（場地 14 × 17.5，扣掉身體半徑）；A＝東西向、B＝南北向（M5 把競技場轉了 90°，長邊變南北向）
 const SHAME_TREE_SCALE = 1.35;    // 場內野樹的放大倍率
+const SHAME_CRY_CHANCE = 0.3;     // 被葉子、石塊、同類嚇到散開時，發出聲音的機率
 const SHAME_SCARE_CHANCE = 0.2;   // 遇到同類嚇到自毀的機率
 const SHAME_MEET_DIST = 3.6;      // 多近算「遇到」
 const SHAME_IMMUNE = 2.5;         // 恢復後的緩衝秒數（避免連環爆）
@@ -10386,7 +10387,8 @@ function shameResolve(p) {
 }
 
 // ---- 自毀解體。cause：'object' 被樹葉／殘骸碰到、'creature' 遇到同類、'mouse' 滑鼠、'button' 指令 ----
-function shameBurst(a, cause) {
+// by＝被哪一隻罪碰到（可以沒有）
+function shameBurst(a, cause, by) {
   a.state = 'burst';
   a.cause = cause;
   a.stateT = cause === 'button' ? 2.6 : 1.8;
@@ -10394,6 +10396,9 @@ function shameBurst(a, cause) {
   a.speed = 0;
   a.huddleTarget = null;
   if (cause === 'object' || cause === 'creature' || cause === 'love' || cause === 'wrath') a.stim += 1;   // 累積刺激
+  // 【M5】散開時尖細的一聲（2026-12-20 使用者：「有時候散開才會發出比較大聲一點點的聲音」，會嚇到其他物種）
+  //   被愛、罪、滑鼠逼到散開：一定出聲；只是葉子、石塊或同類：有時候才出聲
+  if ((cause !== 'object' && cause !== 'creature') || by || Math.random() < SHAME_CRY_CHANCE) Kin.alarm(a, cause, by);
 }
 
 // 外界刺激的入口：泛紅中、剛受過驚（緩衝期）、正在解體／重組時不重複觸發
@@ -10926,6 +10931,8 @@ function setSpecies(species, stay) {
   // 生物叫聲：愛（溫和鳩鳴＋水滴）與虛無（人聲＋大水）各自只在自己在場時才叫
   if (typeof LoveVoice !== 'undefined') LoveVoice.setActive(species === 'love');
   if (typeof VoidVoice !== 'undefined') VoidVoice.setActive(species === 'void');
+  if (typeof ShameVoice !== 'undefined') ShameVoice.setActive(species === 'shame');
+  if (typeof SinsVoice !== 'undefined') SinsVoice.setActive(species === 'sins');
 
   // 場景底色連動：深色場景（羞恥／虛無／七大罪）時 HUD 紙底同步加深
   document.body.classList.remove('scene-love', 'scene-shame', 'scene-void', 'scene-sins');
@@ -11178,7 +11185,7 @@ function setupUI() {
   if (btnSinsBalance) btnSinsBalance.addEventListener('click', triggerSinsBalance);
 
   // 重置攝影機
-  // 聲音永久開啟（2026-12-18 使用者拿掉開關鍵）。瀏覽器規定要先有一次點擊或按鍵才准出聲 → 第一次碰到畫面就自動開
+  // 聲音預設開啟，各生態系的開關在右下角（ui.js 第 5 段）。瀏覽器規定要先有一次點擊或按鍵才准出聲 → 第一次碰到畫面就自動開
   if (typeof Tone !== 'undefined') {
     const events = ['pointerdown', 'pointerup', 'keydown'];
     let done = false;
@@ -11190,6 +11197,8 @@ function setupUI() {
       // 愛、虛無各自只在自己在場時叫
       if (typeof VoidVoice !== 'undefined') await VoidVoice.toggle(currentSpecies === 'void');
       if (typeof LoveVoice !== 'undefined') await LoveVoice.toggle(currentSpecies === 'love');
+      if (typeof ShameVoice !== 'undefined') await ShameVoice.toggle(currentSpecies === 'shame');
+      if (typeof SinsVoice !== 'undefined') await SinsVoice.toggle(currentSpecies === 'sins');
     };
     events.forEach((n) => window.addEventListener(n, start, true));
     if (Tone.context.state === 'running') start();   // 有些瀏覽器記得你常來，不用點就能出聲
