@@ -176,24 +176,67 @@ const Throat = (function () {
   }
 
   // ---------- 七大罪：用喉嚨發出像舊工廠的聲音 ----------
-  // 傲慢：汽笛。一個音，又長又穩，不急著結束
+  // 傲慢：廠房裡的大鐘。噹、噹、噹——敲三下，餘音拖很久，所有人都得停下來聽
+  // （2026-12-22：號角太假 → 低沉大鐘 → 使用者要「更像鐘、高一點」：音高拉高、亮的泛音加重、敲下去有清脆的「叮」）
+  // 不走喉嚨，直接照真的鐘來算：鐘的泛音不是整數倍（比例照教堂鐘：hum 0.5／prime 1／tierce 1.2／quint 1.5／nominal 2…），
+  // 每個泛音都是兩個差一點點的音，所以會「嗡～嗡～」地慢慢起伏；越低的泛音響越久
   function pride(p) {
-    const d = rnd(3.6, 4.6), f = rnd(108, 124);
-    return { dur: d + 0.4, f0: curve([[0, f * 0.84], [0.45, f], [d * 0.85, f], [d, f * 0.93]]), amp: curve([[0, 0], [0.4, 1], [d * 0.8, 0.9], [d, 0]]),
-      mouth: curve([[0, 0.3], [0.5, 0.75], [d, 0.5]]), harsh: flat(0.6), breath: flat(0.05), rough: flat(0), life: p.life * 0.35, size: p.size * 1.3, level: 0.55 };
+    const f = rnd(330, 380), gap = rnd(1.6, 1.9);
+    return { dur: gap * 2 + 5, gen: bell, bell: { f, hits: [[0.05, 1], [0.05 + gap, rnd(0.8, 0.9)], [0.05 + gap * 2, rnd(0.7, 0.85)]] }, life: p.life, level: 0.6 };
   }
-  // 貪婪：一下一下的金屬聲，越數越快、越數越高，最後一口氣收走
-  function greed(p) {
-    const f = rnd(430, 500), n = 12 + Math.floor(rnd(0, 4)), pts = [], amp = [[0, 0]];
-    let t = 0.05, gap = 0.27;
-    for (let i = 0; i < n; i++) {
-      const hz = f * Math.pow(1.045, i) * (i % 2 ? 1.12 : 1);
-      pts.push([t, hz * 1.1], [t + 0.05, hz]);
-      amp.push([t, 0], [t + 0.008, 0.6 + 0.4 * i / n], [t + 0.05, 0.08], [t + 0.055, 0]);
-      t += Math.max(0.062, gap); gap *= 0.86;
+  const BELL = [[0.5, 0.45, 6], [1, 0.6, 3.5], [1.2, 0.75, 3], [1.5, 0.3, 1.8], [2, 1, 2.4], [2.5, 0.35, 1.2], [2.67, 0.3, 1.1], [3, 0.35, 0.9], [4.2, 0.25, 0.6], [5.4, 0.18, 0.45], [6.8, 0.1, 0.3]];   // [音高比例, 大小, 響多久(秒)]
+  const TING = [[7.9, 0.3, 0.05], [9.6, 0.22, 0.035], [11.3, 0.15, 0.025]];   // 敲下去那一瞬間的「叮」：很高、很快就消失
+  // 一串「慢慢變小的正弦波」加進 out。不每次都算 sin：用「轉一小格」的方式推下一個值，比較快
+  function ring(out, sr, s0, hz, amp, dec, ph) {
+    const w = 2 * Math.PI * hz / sr, k = Math.exp(-1 / (dec * sr)), c = Math.cos(w) * k, s = Math.sin(w) * k, end = Math.min(out.length, s0 + Math.ceil(dec * sr * 9.2));
+    let x = amp * Math.cos(ph), y = amp * Math.sin(ph);
+    for (let i = s0; i < end; i++) { out[i] += y; const t = x * c - y * s; y = x * s + y * c; x = t; }
+  }
+  // 把聲音調到指定大小，頭尾淡入淡出
+  function finish(out, sr, level, fin, fout) {
+    let peak = 0;
+    for (let i = 0; i < out.length; i++) peak = Math.max(peak, Math.abs(out[i]));
+    const g = peak > 0 ? level / peak : 0, a = Math.max(1, Math.floor(sr * fin)), b = Math.max(1, Math.floor(sr * fout)), n = out.length;
+    for (let i = 0; i < n; i++) out[i] *= g * Math.min(1, i / a, (n - 1 - i) / b);
+    return out;
+  }
+  function bell(sr, o, up) {
+    const out = new Float32Array(Math.ceil(o.dur * sr)), b = o.bell, base = b.f * up;
+    const parts = BELL.map(([r, a, d]) => ({ f: base * r * (1 + gauss() * 0.004 * o.life), a: a * (1 + gauss() * 0.1 * o.life), d, beat: rnd(0.6, 2) / 1000 }));
+    for (const [t0, vel] of b.hits) {
+      const s0 = Math.floor(t0 * sr);
+      for (const q of parts) {                                // 每個泛音分成兩個差一點點的音 → 嗡～嗡～
+        ring(out, sr, s0, q.f * (1 + q.beat), q.a * vel * 0.5, q.d, Math.random() * 6.28);
+        ring(out, sr, s0, q.f * (1 - q.beat), q.a * vel * 0.5, q.d, Math.random() * 6.28);
+      }
+      for (const [r, a, d] of TING) ring(out, sr, s0, base * r * rnd(0.99, 1.01), a * vel * vel, d, 0);
     }
-    pts.push([t + 0.05, f * 1.5], [t + 0.5, f * 0.6]); amp.push([t + 0.05, 0], [t + 0.2, 0.55], [t + 0.5, 0]);
-    return { dur: t + 0.6, f0: curve(pts), amp: curve(amp), mouth: flat(0.55), harsh: flat(0.55), breath: curve([[t, 0.04], [t + 0.2, 0.25], [t + 0.5, 0]]), rough: flat(0), life: p.life * 0.5, size: p.size * 0.75, level: 0.5 };
+    // 2026-12-22 使用者：音質糊一點點 → 濾掉一些高音（2000Hz 以上慢慢變小），「叮」還在但不刺
+    let a1 = 0, a2 = 0;
+    const k = 1 - Math.exp(-2 * Math.PI * 2000 / sr);
+    for (let i = 0; i < out.length; i++) { const x = Math.tanh(out[i] * 0.9); a1 += (x - a1) * k; a2 += (a1 - a2) * k; out[i] = a2; }
+    return finish(out, sr, o.level, 0.002, 0.3);
+  }
+  // 暴食（2026-12-22 和貪婪對調）：抽吸機。咻、咻——把東西全吸進去，最後保險箱「喀、嚓」鎖上
+  function gluttony(p) {
+    const f = rnd(260, 300), pts = [], amp = [[0, 0]], mouth = [], breath = [[0, 0]];
+    let t = 0.05;
+    [0.35, 0.35, 1.3].forEach((len) => {                      // 吸氣：幾乎全是氣，嘴型越張越開，音高往上抽
+      pts.push([t, f], [t + len, f * 2.6]);
+      amp.push([t, 0], [t + len * 0.8, 0.3], [t + len, 0]);
+      breath.push([t, 0], [t + 0.05, 0.4], [t + len * 0.85, 1], [t + len, 0]);
+      mouth.push([t, 0.05], [t + len, 0.9]);
+      t += len + 0.1;
+    });
+    t += 0.1;
+    [[0, 2.2], [0.14, 1.6]].forEach(([dt, r]) => {            // 鎖上：兩下很短、很用力的金屬聲
+      const s = t + dt;
+      pts.push([s, f * r * 1.1], [s + 0.03, f * r]);
+      amp.push([s, 0], [s + 0.004, 0.55], [s + 0.03, 0.06], [s + 0.04, 0]);
+      mouth.push([s, 0.7]);
+    });
+    t += 0.2; breath.push([t, 0]);
+    return { dur: t + 0.5, f0: curve(pts), amp: curve(amp), mouth: curve(mouth), harsh: flat(0.85), breath: curve(breath), rough: flat(0), life: p.life * 0.5, size: p.size * 0.8, level: 0.5 };
   }
   // 暴怒：發不動的引擎。低吼一抖一抖地往上衝，再熄掉
   function wrath(p) {
@@ -207,31 +250,137 @@ const Throat = (function () {
     return { dur: d + 0.3, f0: curve([[0, f], [d * 0.5, f * 1.08], [d * 0.85, f * 1.3], [d, f * 1.22]]), amp: (t) => env(t) * (0.7 + 0.3 * Math.sin(2 * Math.PI * 5.5 * t)),
       mouth: flat(0.08), harsh: flat(0.1), breath: curve([[0, 0.35], [d, 0.2]]), rough: flat(0.1 * p.rough), life: p.life, size: p.size * 0.75, level: 0.45 };
   }
-  // 慾：像被拉長的警報，慢慢滑上去、又軟軟地滑下來，兩次
+  // 慾：心跳。照真的心跳來做：每一下是「撲（第一心音，低、重）—通（第二心音，短一點、高一點）」，
+  // 聲音是胸腔裡悶悶的、很低的「咚」，一碰到就很快消失（2026-12-22 使用者：放真正的心跳聲，再微改）
+  // 微改的地方：越跳越快（心動）、最後兩下特別重；音質像隔著聽診器聽到的，悶悶、糊糊的（不加鐵管）
   function lust(p) {
-    const d = rnd(3.2, 4), f = rnd(185, 215), h = d / 2;
-    return { dur: d + 0.4, f0: curve([[0, f], [h * 0.55, f * 1.65], [h, f * 1.05], [h * 1.6, f * 1.4], [d, f * 0.85]]), amp: curve([[0, 0], [h * 0.5, 1], [h, 0.3], [h * 1.5, 0.8], [d, 0]]),
-      mouth: curve([[0, 0.15], [h * 0.55, 0.6], [h, 0.2], [h * 1.6, 0.5], [d, 0.1]]), harsh: flat(0.3), breath: flat(0.1), rough: flat(0), life: p.life, size: p.size, level: 0.5 };
+    const n = 9, beats = [];
+    let t = 0.1, gap = rnd(0.85, 0.95);
+    for (let i = 0; i < n; i++) { beats.push([t, gap, i >= n - 2 ? 1.25 : 1]); t += gap; gap = Math.max(0.5, gap * 0.92); }
+    return { dur: t + 0.4, gen: heart, beats, life: p.life, level: 0.6 };
   }
-  // 暴食：咕嘟咕嘟吞下去，最後肚子悶悶地響一聲
-  function gluttony(p) {
-    const f = rnd(88, 105), n = 4 + Math.floor(rnd(0, 3)), pts = [], amp = [[0, 0]], mouth = [];
-    let t = 0.05;
-    for (let i = 0; i < n; i++) {
-      pts.push([t, f], [t + 0.17, f * rnd(2.1, 2.6)]);
-      amp.push([t, 0], [t + 0.05, 1], [t + 0.17, 0.3], [t + 0.2, 0]);
-      mouth.push([t, 0.85], [t + 0.17, 0]);
-      t += rnd(0.28, 0.36);
+  // 一聲「咚」：音高一開始高、很快往下掉，力道很快衰減，再混一點悶悶的雜音（胸腔）
+  function thump(out, sr, s0, hi, lo, dec, amp, grit = 1.5) {   // grit：混多少雜音
+    const len = Math.min(out.length - s0, Math.ceil(dec * 7 * sr));
+    let ph = 0, nz = 0;
+    for (let i = 0; i < len; i++) {
+      const t = i / sr, f = lo + (hi - lo) * Math.exp(-t / 0.025), env = (1 - Math.exp(-t / 0.003)) * Math.exp(-t / dec);
+      ph += 2 * Math.PI * f / sr; nz += (Math.random() * 2 - 1 - nz) * 0.04;
+      out[s0 + i] += amp * env * (Math.sin(ph) + 0.25 * Math.sin(2.1 * ph) + nz * grit);
     }
-    t += 0.15;
-    pts.push([t, f * 0.75], [t + 0.9, f * 0.55]); amp.push([t, 0], [t + 0.15, 0.8], [t + 0.9, 0]); mouth.push([t, 0.2], [t + 0.4, 0.5], [t + 0.9, 0.1]);
-    return { dur: t + 1, f0: curve(pts), amp: curve(amp), mouth: curve(mouth), harsh: flat(0.6), breath: flat(0.06), rough: curve([[t - 0.1, 0], [t, p.rough]]), life: p.life * 0.7, size: p.size * 1.4, level: 0.58 };
   }
-  // 怠慢：快停下來的機器，越來越低、越來越慢，最後只剩氣
+  function heart(sr, o, up) {
+    const out = new Float32Array(Math.ceil(o.dur * sr));
+    for (const [t, gap, v] of o.beats) {
+      const a = v * (1 + gauss() * 0.06 * o.life), s1 = Math.floor(t * sr), s2 = Math.floor((t + Math.max(0.2, 0.33 * gap)) * sr);
+      thump(out, sr, s1, 110 * up, 55 * up, 0.05, a, 0);              // 撲
+      thump(out, sr, s2, 140 * up, 72 * up, 0.032, a * 0.65, 0);      // 通
+    }
+    // FIXED-042: 心跳有「沙子感」（混了雜音＋壓太大力＋鐵管）→ 心跳不混雜音、輕輕壓，再濾掉高音，像隔著聽診器
+    let a1 = 0, a2 = 0, a3 = 0;
+    const k = 1 - Math.exp(-2 * Math.PI * 230 / sr);               // 只讓 230Hz 以下的低音通過，濾三次，邊緣更圓
+    for (let i = 0; i < out.length; i++) { const x = Math.tanh(out[i] * 1.15); a1 += (x - a1) * k; a2 += (a1 - a2) * k; a3 += (a2 - a3) * k; out[i] = a3; }
+    return finish(out, sr, o.level, 0.002, 0.05);
+  }
+  // 貪婪（2026-12-22 和暴食對調）：把液體吸進去。用吸管「嘶嚕——嘶嚕嚕」地猛吸，一路冒泡泡，最後咕嘟、咕嘟吞兩口（原本是使用者要給暴食的「液體吸入」，後來換給貪婪）
+  //   嘶嚕聲＝雜音通過一個會一直移動的共鳴（像空氣和液體在管子裡亂竄）
+  //   泡泡＝一聲很短、音高往上翹的「啵」（泡泡破掉時越來越小，所以音越來越高；參考 van den Doel 2005 的泡泡聲模型）
+  function greed(p) {
+    const segs = [];
+    let t = 0.05;
+    for (let i = 0; i < 3; i++) { const len = i === 2 ? rnd(0.9, 1.2) : rnd(0.35, 0.55); segs.push([t, len]); t += len + rnd(0.08, 0.15); }
+    const gulps = [t + 0.2, t + 0.2 + rnd(0.4, 0.5)];
+    return { dur: gulps[1] + 0.5, gen: liquid, segs, gulps, life: p.life, level: 0.58 };
+  }
+  function bubble(out, sr, s0, f0, amp) {
+    const d = 0.043 * f0 + 0.0014 * Math.pow(f0, 1.5), len = Math.min(out.length - s0, Math.ceil(6 / d * sr));
+    let ph = 0;
+    for (let i = 0; i < len; i++) { const t = i / sr; ph += 2 * Math.PI * f0 * (1 + 0.1 * d * t) / sr; out[s0 + i] += amp * Math.exp(-d * t) * Math.sin(ph) * Math.min(1, i / 20); }
+  }
+  function liquid(sr, o, up) {
+    const out = new Float32Array(Math.ceil(o.dur * sr)), wob = wander(o.dur, 16), sweep = wander(o.dur, 4);
+    let low = 0, band = 0;
+    for (const [t0, len] of o.segs) {
+      const s0 = Math.floor(t0 * sr), n = Math.floor(len * sr);
+      for (let i = 0; i < n && s0 + i < out.length; i++) {    // 嘶嚕：越吸共鳴越高
+        const t = (s0 + i) / sr, x = i / n, fc = (700 + 900 * x + 300 * sweep(t)) * up, f = 2 * Math.sin(Math.PI * fc / sr);
+        const env = Math.min(1, x / 0.08, (1 - x) / 0.1) * Math.max(0, 0.45 + 0.55 * wob(t));
+        const high = (Math.random() * 2 - 1) - low - 0.3 * band; band += f * high; low += f * band;
+        out[s0 + i] += band * env * 0.35;
+        if (Math.random() < 30 * env / sr) bubble(out, sr, s0 + i, rnd(450, 1300) * up, rnd(0.25, 0.6));   // 一路冒泡泡
+      }
+    }
+    for (const g of o.gulps) {                                // 咕嘟：大泡泡＋喉嚨悶悶的一下
+      const s = Math.floor(g * sr);
+      bubble(out, sr, s, rnd(170, 220) * up, 1.1);
+      bubble(out, sr, s + Math.floor(0.06 * sr), rnd(260, 320) * up, 0.6);
+      thump(out, sr, s, 120 * up, 70 * up, 0.04, 0.5);
+    }
+    for (let i = 0; i < out.length; i++) out[i] = Math.tanh(out[i] * 1.2);
+    return finish(out, sr, o.level, 0.005, 0.05);
+  }
+  // 怠慢：生鏽的風箱在打鼾。吸——喀拉喀拉，呼——漏氣，兩次（2026-12-22 使用者：音高再低一點 → 鼾聲、漏氣聲、身體共鳴都往下調）
   function sloth(p) {
-    const d = rnd(4.8, 6), f = rnd(92, 106), env = curve([[0, 0], [0.9, 0.9], [d * 0.5, 0.8], [d, 0]]);
-    return { dur: d + 0.5, f0: curve([[0, f], [1, f * 1.06], [d, f * 0.5]]), amp: (t) => env(t) * (0.8 + 0.2 * Math.sin(2 * Math.PI * (4 * t - 0.3 * t * t))),
-      mouth: curve([[0, 0.1], [1.2, 0.6], [d, 0.1]]), harsh: curve([[0, 0.5], [d, 0.3]]), breath: curve([[0, 0.1], [d * 0.8, 0.35], [d + 0.4, 0]]), rough: flat(0.5 * p.rough), life: p.life, size: p.size * 1.4, level: 0.5 };
+    const f = rnd(38, 44), pts = [], amp = [[0, 0]], mouth = [], breath = [[0, 0]];
+    let t = 0.1;
+    for (let i = 0; i < 2; i++) {
+      const inh = rnd(1.4, 1.8), exh = rnd(1.2, 1.5);
+      pts.push([t, f], [t + inh, f * 1.12]);                // 吸：很低、一直卡住的鼾
+      amp.push([t, 0], [t + inh * 0.4, 0.85], [t + inh, 0]);
+      breath.push([t, 0.2], [t + inh, 0.3]);
+      mouth.push([t, 0.05], [t + inh, 0.15]);
+      t += inh + 0.25;
+      pts.push([t, 210], [t + exh, 170]);                     // 呼：從縫裡漏出去的氣
+      amp.push([t, 0], [t + 0.2, 0.06], [t + exh, 0]);
+      breath.push([t, 0.1], [t + 0.25, 0.6], [t + exh, 0]);
+      mouth.push([t, 0.03], [t + exh, 0.03]);
+      t += exh + 0.4;
+    }
+    const roughness = curve(amp.map(([x, v]) => [x, v > 0.3 ? 1 : 0.2]));
+    return { dur: t, f0: curve(pts), amp: curve(amp), mouth: curve(mouth), harsh: flat(0.85), breath: curve(breath), rough: (x) => roughness(x) * (0.5 + p.rough), life: p.life, size: p.size * 1.75, level: 0.55 };
+  }
+
+  // ---------- 七大罪專屬：喉嚨的聲音穿過一根鐵管（2026-12-22 使用者：七大罪跟其他生物太像，會搞混）----------
+  // 其他生物都是「活的喉嚨」；七大罪多一層機器的質地，一聽就知道是工業區：
+  //   1. 鐵管共鳴：三個不成倍數的共鳴（金屬棒振動的比例 1 : 2.76 : 5.40），所以聽起來是「金屬」不是「嘴巴」
+  //   2. 馬達嗡嗡：整個聲音被一顆低速馬達一開一關（每秒幾十下），喉嚨變成機器
+  //   3. 機械顆粒：取樣變粗、音量階梯化，像舊擴音器
+  // o.metal：{ pipe 鐵管音高(Hz), ring 管子響多久 0~1, wet 鐵管佔多少, motor 馬達每秒幾下, buzz 馬達多明顯 0~1, crush 顆粒 0~1 }
+  const METAL = {
+    pride:    { pipe: 360, ring: 0.4,  wet: 0,    motor: 0,  buzz: 0,    crush: 0 },      // 鐘本身就是金屬，不加鐵管
+    greed:    { pipe: 140, ring: 0.5,  wet: 0.15, motor: 0,  buzz: 0,    crush: 0 },      // 液體要清楚，鐵管只帶一點點（像在油桶裡吸）
+    wrath:    { pipe: 47,  ring: 0.7,  wet: 0.55, motor: 33, buzz: 0.7,  crush: 0.6 },    // 引擎：馬達最明顯、最粗
+    envy:     { pipe: 900, ring: 0.6,  wet: 0.5,  motor: 0,  buzz: 0,    crush: 0.15 },   // 細鐵絲管
+    lust:     { pipe: 90,  ring: 0.5,  wet: 0,    motor: 0,  buzz: 0,    crush: 0 },      // 聽診器的心跳要乾淨，不加鐵管
+    gluttony: { pipe: 520, ring: 0.9,  wet: 0.6,  motor: 0,  buzz: 0,    crush: 0.2 },    // 細管子：鎖上那兩下會留下金屬尾音
+    sloth:    { pipe: 66,  ring: 0.8,  wet: 0.5,  motor: 0,  buzz: 0,    crush: 0.3 },    // 生鏽的風箱
+  };
+  function metal(sr, o, voice) {
+    const m = o.metal, n = voice.length, out = new Float32Array(n);
+    if (!m.wet && !m.buzz && !m.crush) return voice;          // 什麼都不加（傲慢的鐘）
+    const pipes = [1, 2.76, 5.4].map((r, j) => ({ buf: new Float32Array(Math.max(2, Math.round(sr / (m.pipe * r / (o.size || 1.15))))), i: 0, fb: m.ring * [0.94, 0.86, 0.76][j], lp: 0, g: [1, 0.6, 0.35][j] }));
+    const step = 1 + Math.round(m.crush * 5), levels = Math.pow(2, 8 - 4 * m.crush);
+    let held = 0;
+    for (let i = 0; i < n; i++) {
+      const x = voice[i];
+      let ring = 0;
+      for (const p of pipes) {                                // 鐵管：聲音在管子裡來回撞，每撞一次暗一點
+        const y = x + p.lp * p.fb;
+        const old = p.buf[p.i];
+        p.lp += (old - p.lp) * 0.6;
+        p.buf[p.i] = y; p.i = (p.i + 1) % p.buf.length;
+        ring += y * p.g;
+      }
+      let s = lerp(x, ring * 0.35, m.wet);
+      if (m.buzz) s *= Math.sin(2 * Math.PI * m.motor * i / sr) > 0 ? 1 : 1 - 0.9 * m.buzz;   // 馬達一開一關
+      if (i % step === 0) held = Math.round(s * levels) / levels;   // 機械顆粒
+      out[i] = Math.tanh(lerp(s, held, m.crush) * 1.6);
+    }
+    let peak = 0;
+    for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(out[i]));
+    const g = peak > 0 ? (o.level || 0.55) / peak : 0, fade = Math.floor(sr * 0.02);
+    for (let i = 0; i < n; i++) out[i] *= g * Math.min(1, i / fade, (n - 1 - i) / fade);
+    return out;
   }
 
   const CALLS = { hum, howl, doorbell, mutter, scatter, pride, greed, wrath, envy, lust, gluttony, sloth };
@@ -241,14 +390,15 @@ const Throat = (function () {
     VOID: { echo: 0.65, gap: 0.6, empty: 0.65, life: 1, rough: 0.5, size: 1.15, pitch: 0 },
     LOVE: { echo: 0.65, gap: 0.6, empty: 0.65, life: 1, rough: 0.5, size: 1.15, pitch: 5 },   // 比第一次試聽的門鈴高 5 個半音
     SHAME: { echo: 0.3, gap: 0.35, empty: 0.4, life: 1, rough: 0.5, size: 0.8, pitch: 0 },   // 身體小；競技場是露天的石牆，回音短一點
-    SINS: { echo: 0.4, gap: 0.45, empty: 0.5, life: 1, rough: 0.5, size: 1.15, pitch: 0 },   // 空廠房
+    SINS: { echo: 0.6, gap: 0.09, empty: 0.25, life: 1, rough: 0.5, size: 1.15, pitch: 0 },   // 空廠房：2026-12-22 改成又短又密的金屬回音（鐵皮牆來回彈），不跟虛無的長回音撞
   };
   // p：{ life 0~1.5 抖動, rough 0~1 破音, size 身體大小（越大越低沉）, pitch 音高加幾個半音 }
   function make(ctx, kind, p) {
     const o = CALLS[kind](Object.assign({ life: 1, rough: 0.5, size: 1.15 }, p)), f0 = o.f0, up = Math.pow(2, ((p && p.pitch) || 0) / 12);
-    o.f0 = (t) => f0(t) * up;
-    let data = render(ctx.sampleRate, o);
+    if (f0) o.f0 = (t) => f0(t) * up;
+    let data = o.gen ? o.gen(ctx.sampleRate, o, up) : render(ctx.sampleRate, o);   // 傲慢的鐘、慾的心跳、暴食的液體不走喉嚨
     if (o.radio) data = radio(ctx.sampleRate, o, data);
+    if (METAL[kind]) data = metal(ctx.sampleRate, Object.assign(o, { metal: METAL[kind] }), data);   // 只有七大罪會穿過鐵管
     const buf = ctx.createBuffer(1, data.length, ctx.sampleRate);
     buf.copyToChannel(data, 0);
     return buf;

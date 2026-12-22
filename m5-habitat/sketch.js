@@ -10035,6 +10035,8 @@ function selectSin(sinKey, moveCamera = true) {
     chip.classList.toggle('active', chip.dataset.sin === sinKey);
   });
 
+  // 特寫靠近一隻罪 → 牠叫兩聲（sins-voice.js）；回到全體就取消
+  if (typeof SinsVoice !== 'undefined') SinsVoice.closeup(moveCamera && sinCreatures[sinKey] ? sinKey : null);
   if (moveCamera && sinCreatures[sinKey]) {
     sinsFocusCam(sinKey);   // 牠會走動：鏡頭飛到牠現在的位置並跟著
   } else if (moveCamera && data.cameraPos && data.targetPos) {

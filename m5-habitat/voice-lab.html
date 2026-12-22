@@ -41,7 +41,7 @@
   <div class="row"><button data-k="mutter">細碎聲</button><button data-k="scatter">散開</button><button data-auto="SHAME" aria-pressed="false">連續播放</button></div>
 
   <h2>七大罪：像舊工廠的聲音</h2>
-  <div class="row"><button data-k="pride">傲慢・汽笛</button><button data-k="greed">貪婪・數金屬</button><button data-k="wrath">暴怒・引擎</button><button data-k="envy">嫉妒・漏氣</button><button data-k="lust">慾・滑音</button><button data-k="gluttony">暴食・吞嚥</button><button data-k="sloth">怠慢・快停的機器</button><button data-auto="SINS" aria-pressed="false">連續播放</button></div>
+  <div class="row"><button data-k="pride">傲慢・鐘</button><button data-k="greed">暴食・抽吸上鎖</button><button data-k="wrath">暴怒・引擎</button><button data-k="envy">嫉妒・漏氣</button><button data-k="lust">慾・心跳</button><button data-k="gluttony">貪婪・吸液體</button><button data-k="sloth">怠慢・風箱打鼾</button><button data-auto="SINS" aria-pressed="false">連續播放</button></div>
 
   <div class="row" style="margin-top:28px"><button id="stop">停止</button></div>
 
@@ -61,7 +61,7 @@
 <script>
   const $ = (id) => document.getElementById(id);
   const IDS = ['echo', 'gap', 'empty', 'life', 'rough', 'size', 'pitch'];
-  const NAME = { hum: '哼鳴', howl: '嚎叫', doorbell: '模仿門鈴', mutter: '細碎聲', scatter: '散開', pride: '傲慢・汽笛', greed: '貪婪・數金屬', wrath: '暴怒・引擎', envy: '嫉妒・漏氣', lust: '慾・滑音', gluttony: '暴食・吞嚥', sloth: '怠慢・快停的機器' };
+  const NAME = { hum: '哼鳴', howl: '嚎叫', doorbell: '模仿門鈴', mutter: '細碎聲', scatter: '散開', pride: '傲慢・鐘', greed: '貪婪・吸液體', wrath: '暴怒・引擎', envy: '嫉妒・漏氣', lust: '慾・心跳', gluttony: '暴食・抽吸上鎖', sloth: '怠慢・風箱打鼾' };
   const WHO = { VOID: '虛無', LOVE: '愛', SHAME: '羞恥', SINS: '七大罪' }, LOUD = { mutter: 0.7 };   // 細碎聲比散開小聲，比例和遊戲裡一樣
   const val = () => Object.fromEntries(IDS.map((k) => [k, +$(k).value]));
   // 每種生物各有一組滑桿的值
