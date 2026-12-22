@@ -33,6 +33,7 @@ body, body.scene-love, .love-theme { --t1: #8a4300; --accent: #8a4300; }
 body.scene-shame, .shame-theme     { --t1: #86103f; --accent: #9c1248; }
 body.scene-void, .void-theme       { --t1: #000080; --accent: #000080; }
 body.scene-sins, .sins-theme       { --t1: #1d4a2b; --accent: #1d4a2b; }
+body.scene-recall, .recall-theme   { --t1: #5c4636; --accent: #8a3f22; }
 
 * { margin: 0; padding: 0; box-sizing: border-box; border-radius: 0; font-family: var(--font); line-height: 1.5; user-select: none; }
 html, body { width: 100%; height: 100%; overflow: hidden; background: #060308; color: var(--ink); font-size: 12px; -webkit-font-smoothing: none; }
@@ -67,6 +68,7 @@ button:focus-visible { outline: 1px dotted #000; outline-offset: -5px; }
 #tab-love .px-icon, .sound-row[data-k="love"] .who { color: #b36200; }
 #tab-shame .px-icon, .sound-row[data-k="shame"] .who { color: #c2185b; }
 #tab-sins .px-icon, .sound-row[data-k="sins"] .who { color: #8b1a10; }
+#tab-recall .px-icon, .sound-row[data-k="recall"] .who { color: #a5502e; }
 #tab-void .px-icon, .sound-row[data-k="void"] .who { color: #2f2aa8; }
 /* 日誌有新紀錄時的小紅點 */
 #open-log.unread::after { content: ""; position: absolute; top: 6px; right: 6px; width: 6px; height: 6px; background: #e00000; }
@@ -91,9 +93,14 @@ button:focus-visible { outline: 1px dotted #000; outline-offset: -5px; }
 .page::-webkit-scrollbar-thumb { background: var(--face); box-shadow: var(--up); }
 
 .hud-header { padding-bottom: 12px; border-bottom: 2px solid #000; }
-.hud-header h1 { font-size: 24px; font-weight: 400; line-height: 1.25; }
-.subtitle { color: var(--ink-2); margin: 4px 0 8px; }
-.badge { display: inline-block; padding: 2px 8px; border: 2px solid var(--accent); color: var(--accent); background: #fff; }
+/* 標題區：中文名｜陣營 → 英文名 → 副標。所有物種同一套（origin.js） */
+.name-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hud-header h1 { font-size: 24px; font-weight: 400; line-height: 32px; white-space: nowrap; }
+.badge { flex-shrink: 0; padding: 1px 7px; border: 1px solid var(--accent); color: var(--accent); background: #fff; }
+.species-en { font-size: 24px; line-height: 28px; color: var(--accent); }
+.subtitle { color: var(--ink-2); margin-top: 4px; }
+.subtitle span { display: block; }
+.stat-row .val { text-wrap: pretty; }   /* 行尾不要只掉一個字 */
 
 /* 表格列：左欄位名、右內容 */
 .info-card { flex-direction: column; }
@@ -124,7 +131,7 @@ button:focus-visible { outline: 1px dotted #000; outline-offset: -5px; }
 /* 互動關係：關係圖＋規則表 */
 .meet-hint { text-align: center; color: var(--ink-2); margin-bottom: 8px; }
 .k-warm { --k: #b36200; } .k-hurt { --k: #c00000; } .k-take { --k: #1f7a3d; } .k-fear { --k: #7b2fa0; } .k-calm { --k: #2b5fa8; }
-.c-love { color: #b36200; } .c-shame { color: #c2185b; } .c-void { color: #2f2aa8; }
+.c-recall { color: #a5502e; } .c-love { color: #b36200; } .c-shame { color: #c2185b; } .c-void { color: #2f2aa8; }
 .c-pride { color: #5b2a9c; } .c-greed { color: #8a6a00; } .c-wrath { color: #b01010; } .c-envy { color: #2e7d1e; } .c-lust { color: #b8207a; } .c-gluttony { color: #8a3d12; } .c-sloth { color: #3a3a44; }
 .page[data-page="meet"] { padding: 12px 8px 14px; }
 .meet-map { position: relative; width: 260px; height: 252px; margin: 0 auto; }
@@ -141,6 +148,7 @@ button:focus-visible { outline: 1px dotted #000; outline-offset: -5px; }
 .meet-key i { width: 8px; height: 8px; background: var(--k); }
 .meet-list { list-style: none; }
 .meet-list li { padding: 9px 4px; border-bottom: 1px dotted #808080; }
+.meet-list .meet-energy { background: #ffffe1; border-bottom: 2px solid #000; }
 .meet-list b { display: block; margin-top: 5px; font-weight: 400; }
 .meet-list p { color: var(--ink-2); }
 .meet-pic { display: flex; align-items: center; gap: 2px; }
@@ -159,6 +167,7 @@ button:focus-visible { outline: 1px dotted #000; outline-offset: -5px; }
 
 /* ---------- 底部工作列 ---------- */
 .tag { left: 0; right: 0; bottom: 0; min-height: var(--bar); display: flex; align-items: stretch; gap: 4px; padding: 4px; box-shadow: inset 0 1px #dfdfdf, inset 0 2px #fff; }
+.action-btn:disabled { color: #808080; cursor: default; box-shadow: var(--up); }
 .tag-read { flex: 1; min-width: 0; display: flex; align-items: stretch; gap: 4px; }
 .tag-read > b, .tag-read > span, .tag-clock { display: flex; align-items: center; padding: 0 10px; box-shadow: var(--dent); white-space: nowrap; }
 #tag-name { font-weight: 400; color: #fff; background: var(--t1); }
@@ -175,7 +184,7 @@ button:focus-visible { outline: 1px dotted #000; outline-offset: -5px; }
 .action-btn small { display: none; }             /* 說明改由提示顯示（ui.js 會讀這裡的字） */
 .btn-text { white-space: nowrap; }
 
-/* 右下角的喇叭，和從它展開的四個聲音開關 */
+/* 右下角的喇叭，和從它展開的聲音開關 */
 .tray-btn { width: 34px; min-height: 32px; flex-shrink: 0; place-items: center; }
 .sound-menu { right: 4px; bottom: calc(var(--bar) + 4px); width: 216px; padding: 3px; display: flex; flex-direction: column; gap: 1px; z-index: 1; }
 .sound-menu .titlebar { margin-bottom: 2px; }

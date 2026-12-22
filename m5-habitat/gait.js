@@ -104,7 +104,7 @@ const SinGait = (function () {
   const _mv = { x: 0, z: 0 };
   function drive(key, dt, dx, dz, far, free) {
     if (!ready) init();
-    const s = S[key], cfg = CFG[key], u = sinCreatures[key].group.userData, cruise = SINS_MOVE[key].speed * (u.boost || 1);
+    const s = S[key], cfg = CFG[key], u = sinCreatures[key].group.userData, cruise = SINS_MOVE[key].speed * (u.boost || 1) * (u.slow || 1);   // slow：在怠慢旁邊（feed.js）
     let thrust = 0, drag = cfg.drag;
     const go = dx !== null && s.rest <= 0;
     s.driven = dx !== null;
@@ -204,8 +204,8 @@ const SinGait = (function () {
   // 零件：被身體拖著走的東西、腳、內臟
   const PARTS = {
     pride(c, s, a, dt) {
-      const lag = spring(s.sp, 'halo', clamp(s.v * 0.28, 0, 0.6), 0.5, 0.3, dt), lag2 = spring(s.sp, 'halo2', clamp(s.v * 0.4, 0, 0.8), 0.35, 0.3, dt);
-      c.halo1.position.z = -lag; c.halo2.position.z = -lag2;
+      const lag = spring(s.sp, 'halo', clamp(s.v * 0.28, 0, 0.6), 0.5, 0.3, dt);
+      c.halo1.position.z = -lag;
       c.halo1.position.y = -0.5 * (s.sp.y ? s.sp.y.v : 0) * 0.4;           // 身體往上，光環先留在下面
       c.crownGroup.rotation.x = -s.rig.rotation.x * 0.7;                   // 王冠永遠端正
     },
@@ -334,7 +334,7 @@ const SinGait = (function () {
       // 身體朝向：走路時轉向前進方向；停下來時一下一下地張望（看一眼、停住、再看別處）
       const before = s.yaw;
       if (key !== 'sloth') {
-        const f = !show && focusOf(key);
+        const f = !show && (u.lookAt || focusOf(key));
         if (show) s.goal = 0;
         else if (f && sv < 0.3) s.goal = Math.atan2(f.x - b.x, f.z - b.z);
         else if (sv > 0.25) { s.goal = Math.atan2(vx, vz); s.gazeT = 0.3; }
@@ -369,7 +369,7 @@ const SinGait = (function () {
       const breath = 0.018 * Math.sin(s.t * (1.6 + 0.5 * a) + s.n1 * 0) + 0.008 * Math.sin(s.t * 0.73);
       const y = spring(Q, 'y', pose.y * keep, cfg.f, cfg.z, dt);
       // 起步往後仰、煞車往前衝；過彎往內傾（離心力）
-      const pitch = spring(Q, 'pitch', (pose.pitch - clamp(s.aF * 0.022, -0.25, 0.25)) * keep, cfg.f, cfg.z, dt);
+      const pitch = spring(Q, 'pitch', (pose.pitch - 0.42 * (u.look || 0) - clamp(s.aF * 0.022, -0.25, 0.25)) * keep, cfg.f, cfg.z, dt);
       const roll = spring(Q, 'roll', (pose.roll - clamp(sv * s.om / G * 1.6, -0.4, 0.4)) * keep, cfg.f, cfg.z, dt);
       const len = clamp(spring(Q, 'len', pose.len * keep, cfg.f, cfg.z, dt), -0.34, 0.34);
       const tall = pose.tall || 0;

@@ -14,7 +14,7 @@
 //   - 虛無：中立，不幫任何派系（互動方式使用者之後再定，這裡完全不碰虛無）
 //
 // 這一版做的兩項：
-//   ① 搶食：貪婪、暴食出門吃文明碎片；碎片被吃掉要過一陣子才在別處重新長出來
+//   ① 搶食：貪婪、暴食出門吃文明碎片；碎片被吃掉之後，要等懷念想起來才會有新的
 //          → 碎片變少，愛覓食就變慢（愛原本的覓食速度＝連到幾顆碎片），競爭自然出現
 //   ② 愛 vs 七大罪：暴怒來攻擊、嫉妒跟蹤偷能量、慾糾纏互相消耗、傲慢不屑出門、怠慢懶得出門
 //
@@ -40,7 +40,7 @@ const Ecology = (function () {
     CITY_ENTRY: { x: 0, z: 76 },   // 住宅區那頭的入口（世界座標，x=0 的南北向街道）
     STREET_X: [-42, 0, 42],        // 住宅區的南北向街道（同 LOVE_CROSS_STREETS）
     STREET_Z: [-42, 0, 42],        // 東西向街道（後街＋主幹道）
-    RELIC_RESPAWN: [45, 75],       // 碎片被吃掉後多久在別處重新長出來（秒）
+    RELIC_FULL: 80, RELIC_MAX: 92,  // 文明小物：少於 FULL 算「有東西不見了」，最多 MAX 件。不會自己長回來，只有懷念能補（recall.js）
     CONTEST_RANGE: 10,             // 愛在這個距離內覓食＝跟罪搶同一區的碎片
     PERCEIVE: 22,                  // 罪在住宅區看得到多遠的愛
     FLINCH: 12,                    // 愛的擁抱光在這個距離內，罪會退開
@@ -71,7 +71,7 @@ const Ecology = (function () {
   const st = {};          // 每隻罪的跨物種狀態
   let gateUser = null;    // 出口巷子很窄：一次只讓一隻罪進出（不然會兩隻互卡）
   let gateT = 0;
-  const respawnQ = [];    // 等著重新長出來的碎片
+  const spare = [];       // 被吃掉的小物留下的空位，懷念做新的時候再用
   let logEl = null;
   let ready = false;
 
@@ -335,23 +335,18 @@ const Ecology = (function () {
   }
   function consumeRelic(relic) {
     relic.visible = false;
-    respawnQ.push({ relic, t: rnd(CFG.RELIC_RESPAWN[0], CFG.RELIC_RESPAWN[1]) });
+    spare.push(relic);
   }
-  function respawnRelic(relic) {
-    let x = 0, z = 0;
-    const arena = Math.random() < 0.2 ? Nav.spot('gluttony', 'arena') : null;   // 競技場也是人類留下的文明：有時長在那裡
-    if (arena) { x = arena.x; z = arena.z; }
-    else for (let t = 0; t < 40; t++) {
-      x = (Math.random() - 0.5) * 128; z = (Math.random() - 0.5) * 88;
-      if (Math.hypot(x, z) > 4.5 && !loveBlocked(x, z, 1.0)) break;
-    }
-    relic.position.set(x, relic.userData.baseY, z);
-    relic.rotation.y = Math.random() * Math.PI * 2;
-    relic.visible = true;
-    relic.userData.ecoTaken = false;
-    relic.scale.setScalar(0.01);
-    new TWEEN.Tween(relic.scale).to({ x: 2, y: 2, z: 2 }, 1800).easing(TWEEN.Easing.Back.Out).start();
-    loveRelics.push(relic);
+  // 懷念留下一件新的文明小物（樣子由 relic.js 做）
+  function recallAt(x, z, opt) {
+    if (loveRelics.length >= CFG.RELIC_MAX) return null;
+    let relic = spare.pop();
+    if (!relic) { relic = new THREE.Group(); relic.userData.baseY = 0.02; loveEnvGroup.add(relic); }
+    Relic.make(relic, Relic.kind(), opt);
+    relic.position.set(x, relic.userData.baseY, z); relic.rotation.set(0, Math.random() * Math.PI * 2, 0); relic.scale.setScalar(2);
+    relic.visible = true; relic.userData.ecoTaken = false; relic.userData.ecoReserved = null;
+    loveRelics.push(relic); Relic.rise(relic);
+    return relic;
   }
   // 挑一顆好走到的碎片（離入口近的優先）
   function pickRelic(key) {
@@ -362,7 +357,7 @@ const Ecology = (function () {
     if (far.length && Math.random() < (near ? 0.9 : 0.3)) { const rel = pick(far); return { relic: rel, street: { x: rel.position.x, z: rel.position.z, axis: 'x' } }; }
     const cands = loveRelics
       .filter((rel) => !rel.userData.ecoTaken && !rel.userData.ecoReserved && rel.visible)
-      .map((rel) => ({ rel, d: Math.abs(rel.position.x) + Math.abs(CFG.CITY_ENTRY.z - rel.position.z) }))
+      .map((rel) => ({ rel, d: Math.abs(rel.position.x) + Math.abs(CFG.CITY_ENTRY.z - rel.position.z) - (rel.userData.fresh && clock.getElapsedTime() - rel.userData.fresh < 90 ? 30 : 0) }))   // 懷念剛想起來的，味道比較濃
       .sort((a, b) => a.d - b.d)
       .slice(0, 14);
     for (let t = 0; t < 8 && cands.length; t++) {
@@ -446,6 +441,7 @@ const Ecology = (function () {
     if (!s.looked) { s.looked = true; s.pause = rnd(3, 9); s.stops = (s.stops || 0) + 1; }
     s.pause -= dt;
     if (s.pause > 0) { hold(c, 0.5); return; }
+    if (Feed.hungry()) { s.stops = 0; s.drive *= 0.5; log(pick(['底下沒有誰抬頭，傲慢的光環暗了下來。牠轉身回老家，那裡有會看牠的罪', '外面沒有觀眾，傲慢收起變暗的光環，往老家飄'])); planReturn(key, c); return; }
     if (s.stops >= 4 || Math.random() < 0.15) { s.stops = 0; s.drive = 0; log(pick(['傲慢看夠了，轉身飄回老家', '傲慢巡視完，沒有為誰停下來，回去了'])); planReturn(key, c); return; }
     s.prowl = prowlPoint(key);
     if (!planInCity(key, c, s.prowl, false)) planReturn(key, c);
@@ -821,11 +817,6 @@ const Ecology = (function () {
   function update(t, dt) {
     if (!ready || typeof sinCreatures === 'undefined') return;
 
-    // 碎片重新長出來
-    for (let i = respawnQ.length - 1; i >= 0; i--) {
-      respawnQ[i].t -= dt;
-      if (respawnQ[i].t <= 0) { respawnRelic(respawnQ[i].relic); respawnQ.splice(i, 1); }
-    }
     if (isSinsActionRunning) return;   // 狂宴／漩渦進行中：整群定格，跨物種互動也暫停
 
     let outCount = 0;
@@ -845,7 +836,7 @@ const Ecology = (function () {
         if (key === 'envy') rate *= 0.5 + avgLoveEnergy;
         s.drive = Math.min(1.2, s.drive + rate * dt);
         s.cool -= dt;
-        if (s.cool <= 0 && s.drive >= s.thr && (key === 'pride' || outCount < CFG.OUT_MAX)) {
+        if (s.cool <= 0 && s.drive >= s.thr && (key === 'pride' ? Feed.wantsOut() : outCount < CFG.OUT_MAX)) {
           if (tryGoOut(key, c)) { if (key !== 'pride') outCount++; }
           else s.cool = rnd(8, 15);
         }
@@ -973,5 +964,5 @@ const Ecology = (function () {
     if (logEl) logEl.style.display = species === 'void' ? 'none' : '';   // 虛無那裡要安靜：不跳鎮上的消息（日誌照記）
   }
 
-  return { init, update, startle, onGround, onSpecies, log, pathToCell, CFG, history, _state: st };
+  return { init, update, recallAt, missing: () => Math.max(0, CFG.RELIC_FULL - loveRelics.length), startle, onGround, onSpecies, log, pathToCell, CFG, history, _state: st };
 })();

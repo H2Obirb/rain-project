@@ -7,18 +7,19 @@
 //   - 下半：一條規則一列，用圖示排成「誰 → 做什麼 → 對誰」，下面一句白話
 //   - 點圖上的生物＝只看牠的規則，方塊會沿著線從「做的那一方」走到「另一方」；再點一次看全部
 // 規則的內容照抄程式裡真的會發生的行為，改了行為要回來改 RULES：
-//   愛↔愛 sketch.js（loveShareExchange、loveHealNearby）／羞恥↔羞恥 sketch.js（shameEncounters）
-//   愛↔羞恥 bond.js／羞恥↔七大罪 kin.js／愛↔七大罪、羞恥的聲音嚇退罪、怠慢擋路 ecology.js
+//   愛↔愛 sketch.js（loveShareExchange、loveHealNearby）／羞恥↔羞恥 sketch.js（shameEncounters）、knot.js（糾纏）
+//   愛↔羞恥 bond.js／羞恥↔七大罪 kin.js／懷念 recall.js／怠慢拖慢、罪抬頭看傲慢 feed.js／愛↔七大罪、羞恥的聲音嚇退罪、怠慢擋路 ecology.js
 // =============================================================
 const Meet = (function () {
   const $ = (id) => document.getElementById(id);
   const NS = 'http://www.w3.org/2000/svg';
-  const NAME = { love: '愛', shame: '羞恥', void: '虛無', greed: '貪婪', gluttony: '暴食', wrath: '暴怒', sloth: '怠慢', envy: '嫉妒', lust: '慾', pride: '傲慢' };
+  const NAME = { recall: '懷念', love: '愛', shame: '羞恥', void: '虛無', greed: '貪婪', gluttony: '暴食', wrath: '暴怒', sloth: '怠慢', envy: '嫉妒', lust: '慾', pride: '傲慢' };
   const SINS = ['greed', 'gluttony', 'wrath', 'sloth', 'envy', 'lust', 'pride'];
   // 五種關係（顏色在 style.css 的 .k-*）
   const KIND = { warm: '靠近', hurt: '傷害', take: '奪取', fear: '驚嚇', calm: '相安' };
   // [誰, 圖示, 對誰（可以好幾隻）, 哪一種關係, 白話]
   const RULES = [
+    ['recall', 'remind', ['love', 'greed', 'gluttony'], 'warm', '住宅區的文明小物全是懷念回想時留下的，像出土的古物。被吃掉只有牠能補，但牠會記錯，自己不知道'],
     ['love', 'share', ['love'], 'warm', '光快用完時，有精神的同伴會抱住牠，把光分給牠'],
     ['love', 'heal', ['love'], 'warm', '同伴累倒了，附近的愛會飛過去抱牠，讓翅膀長回來'],
     ['love', 'hug', ['shame'], 'hurt', '愛想抱住羞恥，可是一碰到，羞恥就散開'],
@@ -36,11 +37,26 @@ const Meet = (function () {
     ['greed', 'shed', ['shame'], 'hurt', '靠太近羞恥會怕，碰到就散開'],
     ['gluttony', 'shed', ['shame'], 'hurt', '靠太近羞恥會怕，碰到就散開'],
     ['envy', 'ignore', ['shame'], 'calm', '嫉妒只看得見發亮的東西。不被看見，羞恥反而安心'],
-    ['shame', 'shelter', ['sloth'], 'calm', '怠慢什麼都不看，羞恥夜裡會跑來躲在牠身邊'],
+    ['shame', 'shelter', ['sloth'], 'calm', '怠慢什麼都不看，羞恥夜裡會跑來躲在牠身邊，力氣也被牠慢慢吸走'],
     ['shame', 'scare', ['greed', 'gluttony', 'envy', 'lust'], 'fear', '羞恥散開的那一聲，會把這幾隻罪嚇退'],
-    ['shame', 'startle', ['shame'], 'fear', '兩隻羞恥遇到，多半轉身就逃，有時嚇到散開'],
+    ['shame', 'startle', ['shame'], 'fear', '兩隻羞恥遇到，多半轉身就逃，偶爾才嚇到散開'],
+    ['shame', 'knot', ['shame'], 'warm', '累了的羞恥會找同類，纏成一顆大一點的球，兩隻都恢復力氣再分開'],
     ['sloth', 'block', ['greed', 'gluttony', 'wrath', 'envy', 'lust'], 'calm', '怠慢癱在巷子裡時，別的罪擠不過去，只好回家'],
+    ['sloth', 'drag', ['love', 'greed', 'gluttony', 'wrath', 'envy', 'lust'], 'take', '越靠近怠慢，動作越慢。慢掉的力氣都沉進牠身體裡'],
+    ['pride', 'adore', ['greed', 'gluttony', 'wrath', 'envy', 'lust'], 'take', '傲慢飄過頭頂，牠們會停下來抬頭看。被看著，牠的光環才會亮'],
   ];
+  // 七大罪各自怎麼補充能量（2026-12-22 使用者要求）：在圖上點一隻罪，寫在說明的最上面
+  //   都是真的會發生的行為：貪婪、暴食、嫉妒、慾、暴怒在 ecology.js、kin.js，怠慢、傲慢在 feed.js
+  const ENERGY = {
+    recall: '牠不補充，只會用掉。想一次少一張紙，用完就散落一地，再從別處重新揉成一團',
+    greed: '到住宅區撿文明碎片，一塊一塊抱在身邊，帶回老家囤著',
+    gluttony: '到住宅區找文明碎片，找到就吸進嘴裡，當場吃掉',
+    wrath: '撲向愛，或把羞恥嚇散。衝撞和四散的動靜，就是牠的熱能',
+    sloth: '自己幾乎不動。誰靠近，誰就變慢，慢掉的力氣歸牠',
+    envy: '跟在最亮的那隻愛後面，用綠色光絲一點一點偷光',
+    lust: '用粉色光絲纏住愛，在互相消耗裡吸取對方的光',
+    pride: '不撿也不搶。別的罪抬頭看牠，光環就變亮；沒人看就變暗',
+  };
   // 像素圖：# 是有顏色的格子
   const ART = {
     hug: ['.##...##.', '####.####', '#########', '#########', '.#######.', '..#####..', '...###...', '....#....'],
@@ -55,6 +71,11 @@ const Meet = (function () {
     scare: ['......#..', '..#....#.', '.##.#...#', '###..#..#', '###..#..#', '###..#..#', '.##.#...#', '..#....#.', '......#..'],
     shrink: ['#.......#', '.#.....#.', '..#...#..', '.........', '...###...', '.........', '..#...#..', '.#.....#.', '#.......#'],
     startle: ['.##...##.', '.##...##.', '.##...##.', '.##...##.', '.##...##.', '.........', '.##...##.', '.##...##.'],
+    drag: ['#########', '.........', '.#######.', '.........', '..#####..', '.........', '...###...', '....#....'],
+    adore: ['....#....', '...###...', '..#.#.#..', '....#....', '.........', '..#####..', '.#..#..#.', '#...#...#'],
+    remind: ['..#######', '..#.....#', '#######.#', '#.....#.#', '#..#..#.#', '#.###.###', '#.....#..', '#######..'],
+    energy: ['.....##..', '....##...', '...##....', '..######.', '....##...', '...##....', '..##.....', '..#......'],
+    knot: ['..##.##..', '.#..#..#.', '#..#.#..#', '#.#...#.#', '#..#.#..#', '.#..#..#.', '..##.##..'],
     repel: ['#.......#', '##.....##', '###...###', '####.####', '####.####', '.###.###.', '..##.##..', '...#.#...'],
     block: ['.........', '#########', '#..#..#.#', '#########', '#.#..#..#', '#########', '.........'],
     calm: ['......##.', '......##.', '.........', '...##....', '...##....', '.........', '##.......', '##.......'],
@@ -79,15 +100,18 @@ const Meet = (function () {
 
   // ---------- 關係圖：愛在上、七大罪在中間、羞恥在下；虛無中立，沒有線 ----------
   const W = 260, H = 252, NODE = 36, TALL = 44, ROW = 104, LOW = 208;
-  const at = { love: [116, 0], shame: [116, LOW], void: [224, 0] };
+  const at = { recall: [172, 0], love: [116, 0], shame: [116, LOW], void: [224, 0] };
   SINS.forEach((k, i) => { at[k] = [4 + i * NODE, ROW]; });
   const cx = (k) => at[k][0] + NODE / 2;
   const pairKey = (a, b) => [a, b].sort().join('|');
+  const LOWER = (a, b) => ROW + TALL + (a === 'pride' || b === 'pride' ? 18 : 10);   // 傲慢的線低一層，才不會和怠慢的疊在一起
   // 兩隻之間的線要經過哪些點，方向一律從 a 到 b
   function route(a, b) {
     const i = SINS.indexOf(a), j = SINS.indexOf(b);
     if (a === b) { const x = at[a][0] + NODE, y = at[a][1]; return [[x, y + 8], [x + 14, y + 8], [x + 14, y + 30], [x, y + 30]]; }   // 同類：旁邊繞一圈
-    if (i >= 0 && j >= 0) return [[cx(a), ROW + TALL + 2], [cx(a), ROW + TALL + 10], [cx(b), ROW + TALL + 10], [cx(b), ROW + TALL + 2]];   // 罪和罪：從底下繞
+    if (i >= 0 && j >= 0) return [[cx(a), ROW + TALL + 2], [cx(a), LOWER(a, b)], [cx(b), LOWER(a, b)], [cx(b), ROW + TALL + 2]];   // 罪和罪：從底下繞
+    if (a === 'recall' && b === 'love') return [[172, 38], [152, 38]];
+    if (a === 'recall') return [[cx(a), TALL + 2], [cx(b), ROW - 4]];
     if (i < 0 && j < 0) { const p = [[114, 22], [2, 22], [2, LOW + 22], [114, LOW + 22]]; return a === 'love' ? p : p.reverse(); }          // 愛和羞恥：走左邊外側
     const sin = i >= 0 ? a : b, o = i >= 0 ? b : a, n = SINS.indexOf(sin) - 3;
     const p = o === 'love' ? [[cx(o) + n * 4, TALL + 2], [cx(sin), ROW - 4]] : [[cx(o) + n * 4, LOW - 4], [cx(sin), ROW + TALL + 2]];
@@ -109,12 +133,20 @@ const Meet = (function () {
   function row([a, act, to, kind, say]) {
     const li = document.createElement('li'), pic = document.createElement('div'), s = document.createElement('p');
     pic.className = 'meet-pic';
-    pic.innerHTML = LINK + glyph(act, kind) + (act === 'startle' ? LINK : ARROW);   // 互相嚇到：沒有方向
+    pic.innerHTML = LINK + glyph(act, kind) + (act === 'startle' || act === 'knot' ? LINK : ARROW);   // 互相嚇到：沒有方向
     pic.prepend(face(a)); pic.append(...to.map(face));
     const who = document.createElement('b');
     who.textContent = a === to[0] ? `${NAME[a]}和${NAME[a]}` : `${NAME[a]}對${to.map((k) => NAME[k]).join('、')}`;
     s.textContent = say;
     li.append(pic, who, s);
+    return li;
+  }
+  function feed(k) {                                 // 點了一隻罪：牠怎麼補充能量
+    const li = document.createElement('li'), pic = document.createElement('div'), b = document.createElement('b'), s = document.createElement('p');
+    li.className = 'meet-energy'; pic.className = 'meet-pic';
+    pic.innerHTML = glyph('energy', 'warm'); pic.prepend(face(k));
+    b.textContent = k === 'recall' ? '懷念不補充，只消耗' : `${NAME[k]}補充能量的方式`; s.textContent = ENERGY[k];
+    li.append(pic, b, s);
     return li;
   }
   function draw() {
@@ -123,7 +155,7 @@ const Meet = (function () {
     walkers.forEach((w) => { w.on = !!focus && (w.a === focus || w.b === focus); w.step = w.start; });
     map.querySelectorAll('.meet-node').forEach((n) => n.setAttribute('aria-pressed', String(n.dataset.k === focus)));
     const show = RULES.filter((r) => mine(r[0], r[2]));
-    $('meet-list').replaceChildren(...show.map(row));
+    $('meet-list').replaceChildren(...(ENERGY[focus] ? [feed(focus)] : []), ...show.map(row));
     $('meet-empty').hidden = show.length > 0;
     $('meet-empty').textContent = '虛無保持中立，不和誰互動。';
     $('meet-hint').textContent = focus ? `只看${NAME[focus]}，再點一次看全部` : '點一隻生物，只看牠的關係';

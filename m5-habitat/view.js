@@ -12,6 +12,7 @@ const View = (function () {
   const RANGE = { x0: -150, x1: 385, z0: -84, z1: 132, y0: 0, y1: 18 };   // 注視點可以到的範圍：整張地圖
   const FAR = 110;                       // 最遠可以拉多遠
   const clamp = THREE.MathUtils.clamp, ss = THREE.MathUtils.smoothstep;
+  let extra = null;                      // 跟著的懷念
   let shameSel = null, grace = null;     // 跟著的羞恥；剛點到的那隻（游標離開之前先不算「碰到」）
   let fly = 0, from = new THREE.Vector3(), fromT = new THREE.Vector3(), off = new THREE.Vector3();
   const at = new THREE.Vector3();        // 羞恥會突然竄出去，鏡頭跟著「慢半拍」的位置，才不會晃
@@ -20,7 +21,7 @@ const View = (function () {
   let busy = 0;                          // 鏡頭正在飛過去：這段時間先不吃鍵盤
   const fwd = new THREE.Vector3(), right = new THREE.Vector3(), move = new THREE.Vector3();
 
-  const following = () => (currentSpecies === 'love' ? loveSelected : currentSpecies === 'shame' ? shameSel : currentSpecies === 'sins' ? sinCreatures[currentSelectedSin] : null) || null;
+  const following = () => extra || (currentSpecies === 'love' ? loveSelected : currentSpecies === 'shame' ? shameSel : currentSpecies === 'sins' ? sinCreatures[currentSelectedSin] : null) || null;
 
   // 還在飛的鏡頭動畫先停掉（不然新舊兩段會搶同一個鏡頭）
   function stop() { TWEEN.getAll().forEach((t) => { if (t._object === camera.position || t._object === controls.target) TWEEN.remove(t); }); busy = 0;
@@ -52,7 +53,7 @@ const View = (function () {
     stop();
     if (currentSpecies === 'love' && loveSelected) selectLove(null);
     if (currentSpecies === 'sins' && sinCreatures[currentSelectedSin]) selectSin('all', false);
-    shameSel = null; fly = 0;
+    shameSel = null; extra = null; fly = 0;
     controls.maxDistance = FAR;
   }
 
@@ -75,23 +76,27 @@ const View = (function () {
 
   // 點到一隻：換成牠的物種（鏡頭不回基地），再飛過去跟著牠
   function pick(kind, who) {
-    stop();
+    stop(); extra = null;
     if (currentSpecies !== kind) setSpecies(kind, true);
+    if (kind === 'recall') { extra = who; controls.maxDistance = FAR; chase(who, 8.5, 3); return; }
     if (kind === 'void') { toVoid(); return; }
     if (kind === 'love') selectLove(who);
     else if (kind === 'sins') { controls.maxDistance = FAR; selectSin(who, true); busy = 0.9; }
     else {
       shameSel = who; grace = who;
-      who.group.getWorldPosition(at);
+      chase(who, 13, 4.5);
+      refreshShameHud();
+    }
+  }
+  function chase(who, far, up) {
+      who.group.getWorldPosition(at); if (who === extra) at.y += 1.2;
       // 從現在這個方向看過去；被房子擋住就換一個角度
       off.set(camera.position.x - at.x, 0, camera.position.z - at.z);
       if (off.lengthSq() < 0.01) off.set(0, 0, 1);
-      off.setLength(13).setY(4.5);
+      off.setLength(far).setY(up);
       off.copy(angle(at, off));
       from.copy(camera.position); fromT.copy(controls.target);
       fly = 1; busy = 1;
-      refreshShameHud();
-    }
   }
 
   function pan(dt) {
@@ -117,8 +122,10 @@ const View = (function () {
     if (tour) travel(dt);
     // 在虛無身邊時鏡頭慢慢繞著牠轉；壓成紙片、或自己移開視角時就停
     controls.autoRotate = currentSpecies === 'void' && !tour && !isVoidFlat && controls.target.distanceToSquared(deep) < 4;
-    if (currentSpecies === 'shame' && shameSel) {
-      const w = shameSel.group.getWorldPosition(move), px = at.x, py = at.y, pz = at.z;
+    const sel = extra || (currentSpecies === 'shame' && shameSel);
+    if (sel) {
+      const w = sel.group.getWorldPosition(move); if (sel === extra) w.y += 1.2;
+      const px = at.x, py = at.y, pz = at.z;
       at.lerp(w, 1 - Math.exp(-4 * dt));
       if (fly > 0) {
         fly = Math.max(0, fly - dt);
@@ -143,7 +150,7 @@ const View = (function () {
 
   // 切換物種時（setSpecies 呼叫）：stay＝鏡頭留在原地
   function onSpecies(stay) {
-    shameSel = null; fly = 0;
+    shameSel = null; extra = null; fly = 0;
     if (!stay) grace = null;
     busy = stay ? 0 : 0.95;
     controls.screenSpacePanning = !inWorld();   // 大地圖：平移是貼著地面走，不是把鏡頭往天上推
@@ -173,12 +180,15 @@ const View = (function () {
       const list = loveAgents.filter((a) => !a.dead && !a.dying).map((a) => a.hit).concat(shameAgents.map((a) => a.hit));
       for (const k in sinCreatures) if (sinCreatures[k].hit) list.push(sinCreatures[k].hit);
       if (voidGroup.visible) list.push(voidHit);
+      if (Recall.group.visible) list.push(Recall.hit);
       const h = raycaster.intersectObjects(list, false)[0];
       if (!h) return;
       const u = h.object.userData;
       if (h.object === voidHit) { pick('void'); return; }
+      if (u.recall) { pick('recall', Recall); return; }
       if (u.loveAgent) pick('love', u.loveAgent); else if (u.shameAgent) pick('shame', u.shameAgent); else if (u.sinKey) pick('sins', u.sinKey);
     });
+    document.getElementById('tab-recall').addEventListener('click', () => pick('recall', Recall));
     window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && inWorld() && following()) release(); });
     window.addEventListener('blur', () => { for (const k in loveKeys) loveKeys[k] = false; });   // 切到別的視窗時放開按鍵，不然回來會一直滑
   }

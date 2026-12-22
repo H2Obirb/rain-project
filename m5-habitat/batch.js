@@ -106,6 +106,7 @@ const Batch = (function () {
         }
         o.parent.remove(o);
       });
+      mesh.updateMatrix(); mesh.matrixAutoUpdate = false;      // 不會動：不用每幀重算位置
       root.add(mesh);
     });
   }
@@ -142,7 +143,7 @@ const Batch = (function () {
     inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     inst.raycast = () => {};
     inst.receiveShadow = f0.receiveShadow;
-    w.feathers.forEach((f) => { f.isMesh = false; });         // 羽毛本身只留著算位置，不再一根一根畫
+    w.feathers.forEach((f) => { f.isMesh = false; f.matrixAutoUpdate = false; });         // 羽毛本身只留著算位置，不再一根一根畫
     a.group.add(inst);
     return { inst, map0: f0.material.map, at: w.feathers.map(() => new THREE.Vector3()), mats: w.feathers.map(() => new THREE.Matrix4()), depth: new Float32Array(n), order: [] };
   }
@@ -183,13 +184,49 @@ const Batch = (function () {
     inst.instanceMatrix.needsUpdate = true; pl.needsUpdate = true;
   }
 
+  // 在不在畫面裡（用上一幀的鏡頭，所以 r 要留寬一點）
+  let ready = false;
+  function seen(p, r) { if (!ready) return true; ball.center.copy(p); ball.radius = r; return frustum.intersectsSphere(ball); }
+
+  // ---------- 省電：看不出來的不算、不畫 ----------
+  const plain = THREE.Object3D.prototype.updateMatrixWorld;
+  // 沒在畫面裡的時候，底下的零件不用重算位置
+  function rest(group, awake) { group.updateMatrixWorld = function (force) { if (awake()) plain.call(this, force); else { if (this.matrixAutoUpdate) this.updateMatrix(); if (this.parent) this.matrixWorld.multiplyMatrices(this.parent.matrixWorld, this.matrix); } }; }
+  let bits = [], tick = 0;                                  // 罪身上的小零件：遠到不足 2 個像素就不畫
+  function thrift() {
+    [scene, loveEnvGroup, sinsEnvGroup, shameEnvGroup].forEach((g) => { g.updateMatrix(); g.matrixAutoUpdate = false; });
+    const at = new THREE.Vector3();
+    shameAgents.forEach((a) => rest(a.group, () => seen(at.setFromMatrixPosition(a.group.matrixWorld), 12)));
+    scene.updateMatrixWorld(true);
+    for (const k in sinCreatures) {
+      const g = sinCreatures[k].group, parts = [];
+      g.traverse((o) => {
+        if (!o.isMesh || o.isInstancedMesh || !o.geometry.attributes.position || !o.layers.mask) return;
+        if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+        const r = o.geometry.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis() * 1.4;
+        if (r < 0.5) parts.push({ o, r, mask: o.layers.mask });
+      });
+      bits.push({ g, parts });
+    }
+  }
+  function trim() {
+    if (tick++ % 8) return;
+    const px = window.innerHeight / 2 / Math.tan(camera.fov * Math.PI / 360);
+    for (const b of bits) {
+      const d = Math.max(0.1, near.setFromMatrixPosition(b.g.matrixWorld).distanceTo(camera.position) - 4);
+      for (const p of b.parts) p.o.layers.mask = p.r * px / d < 2 ? 0 : p.mask;
+    }
+  }
+
   // ---------- 每次畫之前 ----------
   function update() {
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(G.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     camera.getWorldDirection(eye);
+    ready = true;
+    trim();
     for (const a of loveAgents) {
-      if (a.dead || !a.group.visible || !a.wings) continue;
+      if (a.dead || !a.group.visible || !a.wings || (a.wings[0].batch && !seen(a.group.position, 9))) continue;
       a.group.updateWorldMatrix(true, false);
       a.wings.forEach((w) => wingTick(w, a));
     }
@@ -209,6 +246,7 @@ const Batch = (function () {
     relics.forEach((r) => skip.add(r));
     [loveEnvGroup, sinsEnvGroup, shameEnvGroup, World.group].forEach((g) => merge(g, skip, live));
     relics.forEach((r) => { const n = panes.length; merge(r, null, live); panes.length = n; });   // 文明碎片會被搬走：每一顆自己併自己的
+    thrift();
   }
-  return { init, update, merge, _panes: panes };
+  return { init, update, merge, seen, rest, _panes: panes };
 })();

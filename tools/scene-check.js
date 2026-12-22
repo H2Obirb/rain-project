@@ -243,6 +243,7 @@ function pageClipStart(species, selftest) {
     if (on('love') && typeof loveAgents !== 'undefined') loveAgents.forEach((a, i) => { if (!a.dead && a.group) r.push({ id: '愛#' + (a.id !== undefined ? a.id : i), z: 'love', g: a.group, y: a.group.position.y }); });
     if (on('shame') && typeof shameAgents !== 'undefined') shameAgents.forEach((a, i) => r.push({ id: '羞恥#' + (i + 1), z: 'shame', g: a.group }));
     if (on('sins') && typeof sinCreatures !== 'undefined') for (const k in sinCreatures) r.push({ id: '七大罪・' + k, z: 'sins', g: sinCreatures[k].group });
+    if (on('love') && typeof Recall !== 'undefined' && Recall.group) r.push({ id: '懷念', z: 'love', g: Recall.group });
     return r;
   };
   const st = window.__clip = { stat: {}, w: new THREE.Vector3(), steps: 0, rough: obs.some((o) => o.rough) };
@@ -290,7 +291,7 @@ async function pagePerf(ms) {
   const T0 = Date.now();
   const server = await startServer();
   const url = `http://127.0.0.1:${server.address().port}/${station}/index.html`;
-  const label = { love: '愛', shame: '羞恥', sins: '七大罪', void: '虛無', null: '主畫面' };
+  const label = { love: '愛', shame: '羞恥', sins: '七大罪', void: '虛無', recall: '懷念', null: '主畫面' };
   let fails = 0, warns = 0;
   const errors = new Map();
   const note = (m) => errors.set(m, (errors.get(m) || 0) + 1);
@@ -319,7 +320,7 @@ async function pagePerf(ms) {
       await open(); fresh = true;
       const info = await page.evaluate(() => ({
         ok: typeof THREE !== 'undefined' && typeof scene !== 'undefined' && !!scene && typeof renderer !== 'undefined' && !!renderer,
-        species: typeof setSpecies === 'function' ? ['love', 'shame', 'sins', 'void'].filter((s) => new RegExp(`['"]${s}['"]`).test(setSpecies.toString() + document.body.innerHTML)) : [],
+        species: typeof setSpecies === 'function' ? ['love', 'shame', 'sins', 'void', 'recall'].filter((s) => new RegExp(`['"]${s}['"]`).test(setSpecies.toString() + document.body.innerHTML)) : [],
         merged: typeof inWorld === 'function',
       }));
       if (!info.ok) throw new Error('這一頁沒有全域的 scene／renderer（three.js），scene-check 不適用');

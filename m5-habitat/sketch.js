@@ -92,6 +92,7 @@ const LOVE_HUG_DROP = 1.0;        // 環抱時翅膀外端往下垂的高度（�
 let loveWingMode = 'normal'; // 'normal' | 'shedding' | 'shed' | 'regrowing'
 let loveWingTweens = [];
 let loveParticles, loveParticleVels = [];
+const LOVE_DUST = false;   // 愛身體周圍的小白粒：false＝不顯示、true＝顯示（2026-12-22 使用者說拿掉試試；其他生物的已經刪掉）
 let loveEnergy = 1.0; // 能量值 (0.0 ~ 1.0)
 let isLoveAssimilating = false;
 let loveEmbrace = 0; // 環抱當前值 (0 = 展開, 1 = 完全環抱)
@@ -111,7 +112,7 @@ const SHAME_SCALE = 0.5;          // 縮小成原本的一半
 const SHAME_ARENA_A = 12.5, SHAME_ARENA_B = 16.0;  // 可活動的橢圓範圍（場地 14 × 17.5，扣掉身體半徑）；A＝東西向、B＝南北向（M5 把競技場轉了 90°，長邊變南北向）
 const SHAME_TREE_SCALE = 1.35;    // 場內野樹的放大倍率
 const SHAME_CRY_CHANCE = 0.3;     // 被葉子、石塊、同類嚇到散開時，發出聲音的機率
-const SHAME_SCARE_CHANCE = 0.2;   // 遇到同類嚇到自毀的機率
+const SHAME_SCARE_CHANCE = 0.08;  // 遇到同類嚇到自毀的機率（2026-12-22 使用者要求降低，原本 0.2）
 const SHAME_MEET_DIST = 3.6;      // 多近算「遇到」
 const SHAME_IMMUNE = 2.5;         // 恢復後的緩衝秒數（避免連環爆）
 const SHAME_HUDDLE_TIME = 6;      // 緊縮護核最短秒數
@@ -143,7 +144,6 @@ const voidRuneBurst = { v: 0 }; // 「分散再聚合」指令用的爆開係數
 const voidRunePosTmp = new THREE.Vector3();
 const voidRuneCamQuat = new THREE.Quaternion();
 const voidRuneGroupInv = new THREE.Quaternion();
-let voidParticles, voidParticlePositions;
 let voidTesseractCore, voidTesseractHalo, voidTesseractJoints; // 核心中心的四維超立方體
 let tesseractV4D = [], tesseractEdges = [];
 let isVoidActionRunning = false;
@@ -160,7 +160,6 @@ let sinsGroup;
 let sinCreatures = {}; // pride, greed, wrath, envy, lust, gluttony, sloth
 let sinWebTubes = [];
 let sinWebPulses = [];
-let sinSpores, sinSporeVels = [];
 let currentSelectedSin = 'all';
 let isSinsActionRunning = false;
 let isSinsFrenzy = false;
@@ -252,8 +251,6 @@ let loveEnergyText = LOVE_DUMMY_TEXT;
 let loveEnergyBar = LOVE_DUMMY_BAR;
 const shameStateText = document.getElementById('current-state-text');
 const voidStateText = document.getElementById('void-state-text');
-const speciesTitle = document.getElementById('species-title');
-const speciesSubtitle = document.getElementById('species-subtitle');
 const categoryBadge = document.getElementById('category-badge');
 const promptBox = document.getElementById('interaction-prompt');
 const hoverHintText = document.getElementById('hover-hint-text');
@@ -285,6 +282,7 @@ window.addEventListener('DOMContentLoaded', () => {
   initSinsRoam();
   layoutWorld();   // 【M5 大地圖】把七大罪區搬到住宅區後方
   if (typeof Ecology !== 'undefined') Ecology.init();   // 【M5】跨物種互動（ecology.js）
+  Recall.init();   // 【M5】懷念（recall.js）
   setupUI();
   setupMouseEvents();
   setSpecies('love'); // 預設展示「愛」
@@ -2075,10 +2073,11 @@ function buildLoveRelics() {
       ok = true;
     }
     if (!ok) continue;
-    const relic = createLoveRelic(kinds[Math.floor(Math.random() * kinds.length)]);
+    // 【M5】都是懷念這 500 年來留下的：殘破、蒙著灰土（relic.js）
+    const relic = Relic.make(new THREE.Group(), kinds[Math.floor(Math.random() * kinds.length)], { wear: 0.35 + Math.random() * 0.5, wrong: Math.random() < 0.35 ? Math.random() * 0.8 : 0 });
     relic.scale.setScalar(2.0); // 再放大：小物件遠看太不起眼
-    relic.position.set(x, 0.08, z);
-    relic.userData.baseY = 0.08; // 覓食時會被牽引飄起，記住原本高度才飄得回來
+    relic.position.set(x, 0.02, z);
+    relic.userData.baseY = 0.02; // 覓食時會被牽引飄起，記住原本高度才飄得回來
     relic.rotation.y = Math.random() * Math.PI * 2;
     loveEnvGroup.add(relic);
     loveRelics.push(relic); // 登記：覓食時要從這裡拉光線
@@ -2119,6 +2118,7 @@ function makeLoveGlowTexture() {
 function buildLoveFeedSystem() {
   loveFeedGroup = new THREE.Group();
   loveFeedGroup.visible = false;
+  { const g = loveFeedGroup; Batch.rest(g, () => g.visible); }   // 【M5】沒在覓食時不用算
   loveEnvGroup.add(loveFeedGroup);
   const tex = makeLoveGlowTexture();
 
@@ -4706,6 +4706,7 @@ function buildLoveCreature() {
   });
 
   loveParticles = new THREE.Points(pGeoBuffer, particleMat);
+  loveParticles.visible = LOVE_DUST;
   loveGroup.add(loveParticles);
 }
 
@@ -6269,6 +6270,7 @@ function spawnShameAgent(i) {
     aim: 0, vx: 0, vz: 0, windup: 0, fatigue: 0, stepT: 0, stepOn: false,
     stim: 0, immuneT: 2 + Math.random() * 2, hovered: false,
     tiptoe: Math.random() * 3,
+    power: i === 1 ? 0.3 : 0.4 + Math.random() * 0.6,   // 【M5】力氣（knot.js）；開場就有一隻是累的
   };
   scene.add(a.group);
   const ang = i / SHAME_POP * Math.PI * 2 + Math.random() * 0.5;
@@ -6280,26 +6282,6 @@ function spawnShameAgent(i) {
     a.scribbles.push(s);
     a.group.add(s);
   }
-
-  const pCount = 160;   // 單隻時是 550；五隻合計 800
-  const pPos = new Float32Array(pCount * 3);
-  const vels = [];
-  for (let k = 0; k < pCount; k++) {
-    const r = 2.0 + Math.random() * 3.5;
-    const theta = Math.random() * Math.PI * 2, phi = (Math.random() - 0.5) * Math.PI;
-    pPos[k * 3] = r * Math.cos(phi) * Math.cos(theta);
-    pPos[k * 3 + 1] = r * Math.sin(phi);
-    pPos[k * 3 + 2] = r * Math.cos(phi) * Math.sin(theta);
-    vels.push({ baseR: r, theta, speed: 0.005 + Math.random() * 0.01 });
-  }
-  const pGeo = new THREE.BufferGeometry();
-  pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
-  a.particles = new THREE.Points(pGeo, new THREE.PointsMaterial({
-    color: 0xf43f5e, size: 0.11, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false,
-  }));
-  a.particles.frustumCulled = false;
-  a.vels = vels;
-  a.group.add(a.particles);
 
   // 滑鼠用的隱形碰撞球（縮放跟著 group 走）
   a.hit = new THREE.Mesh(new THREE.SphereGeometry(2.5, 12, 10), new THREE.MeshBasicMaterial({ visible: false }));
@@ -6696,6 +6678,7 @@ function updateScribbleDraw(scribble, delta) {
     ud.drawT = 0;
     ud.cycle = ud.agent.flushed ? 1.0 + Math.random() * 0.8 : 3.0 + Math.random() * 2.2;
 
+    ud.inkMesh.visible = Knot.inky(ud.agent, ud.scatterIndex);   // 【M5】沒力氣時線條變稀疏（換線的時候才變，不會突然消失）
     shameSwapInk(ud.inkMesh.geometry, ud.agent.huddleF > 0.5);   // 緊縮護核時線條變粗變密
 
     // 收合狀態下才換散開方向，避免散開中整條瞬移
@@ -6705,6 +6688,7 @@ function updateScribbleDraw(scribble, delta) {
   }
 
   // 筆尖 head 先跑、筆尾 tail 跟著擦掉 → 看起來像正在塗鴉
+  if (ud.agent.f > 0.15) ud.inkMesh.visible = true;   // 【M5】散開時每張鬼臉都要有線條
   const u = ud.drawT / ud.cycle;
   const headU = Math.min(1, u * 1.8);
   const tailU = Math.max(0, (u - 0.45) * 1.8);
@@ -7205,39 +7189,6 @@ function buildVoidCreature() {
     voidGroup.add(rune);
   }
 
-  const vParticleCount = 700;
-  const vGeometry = new THREE.BufferGeometry();
-  voidParticlePositions = new Float32Array(vParticleCount * 3);
-  const vVelocities = [];
-
-  for (let i = 0; i < vParticleCount; i++) {
-    const r = 3.5 + Math.random() * 12;
-    const theta = Math.random() * Math.PI * 2;
-    const phi = (Math.random() - 0.5) * Math.PI;
-
-    voidParticlePositions[i * 3] = r * Math.cos(phi) * Math.cos(theta);
-    voidParticlePositions[i * 3 + 1] = r * Math.sin(phi);
-    voidParticlePositions[i * 3 + 2] = r * Math.cos(phi) * Math.sin(theta);
-
-    vVelocities.push({
-      r: r,
-      theta: theta,
-      speed: 0.002 + Math.random() * 0.005,
-    });
-  }
-
-  vGeometry.setAttribute('position', new THREE.BufferAttribute(voidParticlePositions, 3));
-  const vMaterial = new THREE.PointsMaterial({
-    color: 0x38bdf8,
-    size: 0.12 * VOID_SCALE,
-    transparent: true,
-    opacity: 0.65,
-    blending: THREE.AdditiveBlending,
-  });
-
-  voidParticles = new THREE.Points(vGeometry, vMaterial);
-  voidParticles.userData = { velocities: vVelocities };
-  voidGroup.add(voidParticles);
 
   buildVoidTesseract();
 }
@@ -8582,8 +8533,10 @@ const SINS_MOVE = {
 function sinsAddObstacle(x, z, hw, hd, tall) { sinsObstacles.push({ x, z, hw, hd, tall: !!tall }); }
 
 // (x,z) 離最近的障礙／邊界多遠（負值＝在障礙裡）
-function sinsClear(x, z) {
-  let m = Math.min(x - SINS_BOUND.x0, SINS_BOUND.x1 - x, z - SINS_BOUND.z0, SINS_BOUND.z1 - z);
+function sinsClear(x, z) { return Math.min(x - SINS_BOUND.x0, SINS_BOUND.x1 - x, z - SINS_BOUND.z0, SINS_BOUND.z1 - z, sinsWallClear(x, z)); }
+// 只看真正的牆和大型雜物，不管老家地圖的邊界（出口巷子要用）
+function sinsWallClear(x, z) {
+  let m = Infinity;
   for (let i = 0; i < sinsObstacles.length; i++) {
     const o = sinsObstacles[i];
     const dx = Math.abs(x - o.x) - o.hw, dz = Math.abs(z - o.z) - o.hd;
@@ -8707,6 +8660,7 @@ function sinsWorldBlocked(key, x, z, r) {
   if (key === 'pride') return Nav.clearAt(key, x, z) < r;
   return loveBlocked(x, z, r);
 }
+// TODO-011: 暴怒在住宅區跳躍時偶爾擦進障礙物 0.3 秒（十幾次體檢出現一次），還沒查出是哪個動作
 function sinsHitsStuff(key, b, nx, nz) {
   if (sinsAtHome(b)) return false;
   const r = SINS_MOVE[key].r * 0.5, ox = SINS_ORIGIN.x, oz = SINS_ORIGIN.z;
@@ -8778,6 +8732,16 @@ function updateSinsRoam(dt) {
         // FIXED-030: 老家轉角處，走弧線飄開之後再改走直線，會從牆角切過去（中心擦進牆裡）→ 直線也放不下就停住，重新找路
         //   （巷口那一段不算：那裡的「牆」只是老家地圖的邊界，本來就要走出去）
         if (sinsInside(b) && b.z >= SINS_BOUND.z0 + 4 && sinsClear(nx, nz) < Math.min(0.5, sinsClear(b.x, b.z))) { SinGait.halt(key, 0.2); m.path = []; m.rest = 0.2; continue; }
+        // FIXED-044: 出口那一段整段跳過上面的檢查，巷口兩側大樓的角也在裡面 → 嫉妒走弧線擦進樓角 3 秒
+        //   → 這一段改成只看真正的牆：先沿著牆滑，滑不動才停下來重新找路
+        if (sinsAtHome(b) && b.z < SINS_BOUND.z0 + 4) {
+          const lim = Math.min(cfg.r * 0.5, sinsWallClear(b.x, b.z));   // 身體越大離牆越遠
+          if (sinsWallClear(nx, nz) < lim) {
+            if (Math.abs(nz - b.z) > 0.002 && sinsWallClear(b.x, nz) >= lim) nx = b.x;
+            else if (Math.abs(nx - b.x) > 0.002 && sinsWallClear(nx, b.z) >= lim) nz = b.z;
+            else { SinGait.halt(key, 0.2); m.path = []; m.rest = 0.2; continue; }
+          }
+        }
         if (d < Math.max(0.35, step) || (m.path.length > 1 && d < 3.5 && sinsCanCut(key, b, m.path[1]))) {
           if (sinsRoomAt(key, b, nx, nz) && !sinsBlocker(key, nx, nz)) { b.x = nx; b.z = nz; }   // 換下一個點的這一幀也照樣往前，不會頓一下
           m.path.shift();
@@ -9039,23 +9003,12 @@ function buildSinsColony() {
     halo1.rotation.x = Math.PI / 2;
     grp.add(halo1);
 
-    // 點狀日冕：細珍珠環取代線框圓環
-    const halo2 = new THREE.Group();
-    const dotMat = new THREE.MeshBasicMaterial({ color: 0xfdf6e3 }); // 珍珠白點環
-    for (let i = 0; i < 24; i++) {
-      const a = (i / 24) * Math.PI * 2;
-      const dot = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), dotMat);
-      dot.position.set(1.2 * Math.cos(a), 0, 1.2 * Math.sin(a));
-      halo2.add(dot);
-    }
-    halo2.rotation.x = Math.PI / 3;
-    grp.add(halo2);
 
     const hit = new THREE.Mesh(new THREE.SphereGeometry(1.8, 8, 8), new THREE.MeshBasicMaterial({ visible: false }));
     hit.userData = { sinKey: 'pride' };
     grp.add(hit);
 
-    sinCreatures.pride = { group: grp, core, glassMats, inner, gyros, miniCrown, crownGroup, halo1, halo2, hit, glowMat };
+    sinCreatures.pride = { group: grp, core, glassMats, inner, gyros, miniCrown, crownGroup, halo1, hit, glowMat };
     sinsGroup.add(grp);
   }
 
@@ -9162,35 +9115,11 @@ function buildSinsColony() {
     const coinDummy = new THREE.Object3D();
     grp.add(coins);
 
-    const pCount = 50;
-    const pGeo = new THREE.BufferGeometry();
-    const pPos = new Float32Array(pCount * 3);
-    const pData = [];
-    for (let i = 0; i < pCount; i++) {
-      const r = 1.2 + Math.random() * 2.2;
-      const theta = Math.random() * Math.PI * 2;
-      const y = (Math.random() - 0.5) * 1.5;
-      pPos[i * 3] = r * Math.cos(theta);
-      pPos[i * 3 + 1] = y;
-      pPos[i * 3 + 2] = r * Math.sin(theta);
-      pData.push({ r, theta, speed: 0.02 + Math.random() * 0.03, y });
-    }
-    pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
-    const pMat = new THREE.PointsMaterial({
-      color: 0xfacc15,
-      size: 0.1,
-      transparent: true,
-      opacity: 0.85,
-      blending: THREE.AdditiveBlending
-    });
-    const particles = new THREE.Points(pGeo, pMat);
-    grp.add(particles);
-
     const hit = new THREE.Mesh(new THREE.SphereGeometry(1.6, 8, 8), new THREE.MeshBasicMaterial({ visible: false }));
     hit.userData = { sinKey: 'greed' };
     grp.add(hit);
 
-    sinCreatures.greed = { group: grp, core, claws, claws2, collar, coins, coinData, coinDummy, particles, pData, hit };
+    sinCreatures.greed = { group: grp, core, claws, claws2, collar, coins, coinData, coinDummy, hit };
     sinsGroup.add(grp);
   }
 
@@ -9630,31 +9559,17 @@ function buildSinsColony() {
     shadow.position.y = 0.02;
     shape.add(shadow);
 
-    // 緩緩下沉的灰燼微粒
-    const MOTES = 110;
-    const mp = new Float32Array(MOTES * 3);
-    for (let i = 0; i < MOTES; i++) {
-      const a = Math.random() * Math.PI * 2, r = rnd(0.8, 3.2);
-      mp[i * 3] = Math.cos(a) * r; mp[i * 3 + 1] = rnd(0, 3.4); mp[i * 3 + 2] = Math.sin(a) * r;
-    }
-    const motesGeo = new THREE.BufferGeometry();
-    motesGeo.setAttribute('position', new THREE.BufferAttribute(mp, 3));
-    const motes = new THREE.Points(motesGeo, new THREE.PointsMaterial({ color: 0xb59cff, size: 0.06, transparent: true, opacity: 0.55, depthWrite: false }));
-    motes.frustumCulled = false;
-    shape.add(motes);
-
     const hit = new THREE.Mesh(new THREE.SphereGeometry(1.9, 8, 8), new THREE.MeshBasicMaterial({ visible: false }));
     hit.userData = { sinKey: 'sloth' };
     hit.position.y = 1.1;
     shape.add(hit);
 
-    sinCreatures.sloth = { group: grp, shape, body, arms, shards, rings, motes, bodyMat, hit };
+    sinCreatures.sloth = { group: grp, shape, body, arms, shards, rings, bodyMat, hit };
     sinsGroup.add(grp);
   }
 
   // 8. 共生網絡連線與孢子雲
   // buildSinsWeb();   // 2026-12-18 使用者：七大罪之間的線（含沿線流動的光點）先移掉；想放回來就把這行開頭的兩條斜線刪掉
-  buildSinsSpores();
 }
 
 function buildSinsWeb() {
@@ -9738,35 +9653,6 @@ function updateSinsWeb() {
   }
 }
 
-function buildSinsSpores() {
-  const pCount = 200;
-  const pGeo = new THREE.BufferGeometry();
-  const pPos = new Float32Array(pCount * 3);
-  sinSporeVels = [];
-  for (let i = 0; i < pCount; i++) {
-    const r = 2.0 + Math.random() * 7.0;
-    const theta = Math.random() * Math.PI * 2;
-    const y = (Math.random() - 0.5) * 8.0;
-    pPos[i * 3] = r * Math.cos(theta);
-    pPos[i * 3 + 1] = y;
-    pPos[i * 3 + 2] = r * Math.sin(theta);
-    sinSporeVels.push({
-      r, theta, y,
-      speed: 0.003 + Math.random() * 0.008,
-      yDrift: (Math.random() - 0.5) * 0.005
-    });
-  }
-  pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
-  const pMat = new THREE.PointsMaterial({
-    color: 0xf43f5e,
-    size: 0.09,
-    transparent: true,
-    opacity: 0.5,
-    blending: THREE.AdditiveBlending
-  });
-  sinSpores = new THREE.Points(pGeo, pMat);
-  sinsGroup.add(sinSpores);
-}
 
 // -------------------------------------------------------------
 // [虛無 Void] 三大指令
@@ -9860,12 +9746,10 @@ function triggerVoidAssimilate() {
     step++;
     const nextCol = new THREE.Color(colors[step % colors.length]);
     voidMembrane.material.color.set(nextCol);
-    voidParticles.material.color.set(nextCol);
 
     if (step > 6) {
       clearInterval(colorInterval);
       voidMembrane.material.color.setHex(0x6366f1);
-      voidParticles.material.color.setHex(0x38bdf8);
       isVoidActionRunning = false;
       voidStateText.innerText = "平穩呼吸・殘影共鳴中";
     }
@@ -10022,6 +9906,10 @@ function selectSin(sinKey, moveCamera = true) {
   const forageText = document.getElementById('sin-forage-text');
   const stateText = document.getElementById('sin-state-text');
 
+  // 標題區：全體＝七大罪；選一隻＝換成牠自己的名字（origin.js）
+  const one = sinKey !== 'all' && data !== SINS_DATA.all;
+  if (currentSpecies === 'sins') Origin.show(one ? sinKey : 'all', one ? '七大罪之一 ｜ ' + data.title.split('/ ')[1].replace('）', '') : '深層意識群落 ｜ 相互寄生、制衡的七位一體生物圈');
+  document.getElementById('sin-target-row').style.display = one ? 'none' : '';
   if (targetName) targetName.innerText = data.title;
   if (roleText) roleText.innerText = data.role;
   if (morphText) morphText.innerText = data.morph;
@@ -10512,13 +10400,13 @@ function shameMoveRoam(a, t, dt) {
     }
     a.aim = shameAlongWall(a, a.aim);
     const bend = Math.abs(_angDiff(a.heading, a.aim));
-    shameDrive(a, a.aim, 10.5 * Math.exp(-a.fatigue * 0.28) * (1 - 0.45 * Math.min(1, bend / 1.5)), 34, dt);
+    shameDrive(a, a.aim, 10.5 * Knot.pep(a) * Math.exp(-a.fatigue * 0.28) * (1 - 0.45 * Math.min(1, bend / 1.5)), 34, dt);
   } else if (a.mode === 'scurry') {
     // 小碎步：跑一小段、頓一下，每段長短不一
     a.stepT -= dt;
     if (a.stepT <= 0) { a.stepOn = !a.stepOn; a.stepT = a.stepOn ? 0.12 + Math.random() * 0.35 : 0.08 + Math.random() * Math.random() * 0.8; a.aim += (Math.random() - 0.5) * 0.9; }
     a.aim = shameAlongWall(a, a.aim);
-    shameDrive(a, a.aim, a.stepOn ? 3.4 : 0, 22, dt);
+    shameDrive(a, a.aim, a.stepOn ? 3.4 * Knot.pep(a) : 0, 22, dt);
   } else shameDrive(a, a.heading, 0, 20, dt);   // 煞住：還會滑一小段
 }
 
@@ -10561,17 +10449,18 @@ function shameMouseDist(a) {
   return raycaster.ray.intersectPlane(_shamePlane, _shameHitPt) ? _shameWP.distanceTo(_shameHitPt) : Infinity;
 }
 
-// ---- 兩隻相遇：每次相遇、每一隻各有 20% 機率嚇到自毀，其餘轉身就逃 ----
+// ---- 兩隻相遇：每次相遇、每一隻各有 SHAME_SCARE_CHANCE 的機率嚇到自毀，其餘轉身就逃 ----
 function shameEncounters() {
   for (let i = 0; i < shameAgents.length; i++) {
     for (let j = i + 1; j < shameAgents.length; j++) {
       const A = shameAgents[i], B = shameAgents[j], key = i + '-' + j;
+      if (A.knot && A.knot === B.knot) continue;   // 【M5】正要糾纏的一對：由 knot.js 處理
       const pa = A.group.position, pb = B.group.position;
       const dx = pb.x - pa.x, dz = pb.z - pa.z, d = Math.hypot(dx, dz) || 0.001;
       if (d < SHAME_MEET_DIST && !shameMet[key]) {
         shameMet[key] = true;       // 同一次相遇只判定一次，要先分開才算下一次
         [[A, -1], [B, 1]].forEach(([a, sgn]) => {
-          if (!shameCanStartle(a)) return;
+          if (!shameCanStartle(a) || a.knot) return;   // FIXED-043: 正要去糾纏的羞恥會被路過的第三隻嚇跑，六成走不到 → 決定靠近之後，不再被別的同類打斷
           if (Math.random() < SHAME_SCARE_CHANCE) shameBurst(a, 'creature');
           else if (a.state === 'roam') shameBolt(a, Math.atan2(dx * sgn, dz * sgn) + (Math.random() - 0.5) * 0.9);
         });
@@ -10668,6 +10557,7 @@ function shameCollapse() {
 // 這個物件有沒有碰到哪一隻（只算看得到的那團塗鴉球）
 function shameTouch(x, y, z, r) {
   for (const a of shameAgents) {
+    if (Knot.tangled(a)) continue;   // 【M5】和同類纏在一起時，不怕葉子和石塊
     const p = a.group.position, R = 2.0 * SHAME_SCALE * (1 - 0.38 * a.huddleF) + r;
     const dx = p.x - x, dy = p.y - y, dz = p.z - z;
     if (dx * dx + dy * dy + dz * dz < R * R) return a;
@@ -10768,7 +10658,7 @@ function updateShameAgent(a, t, dt) {
       else shameSetRoam(a);
     }
   } else if (a.state === 'roam') {
-    if (a.f < 0.25) { if (a.trip) Kin.travel(a, dt); else shameMoveRoam(a, t, dt); }   // 重組得差不多才敢動
+    if (a.f < 0.25) { if (a.trip) Kin.travel(a, dt); else if (a.knot && a.mode !== 'bolt') Knot.move(a, dt); else shameMoveRoam(a, t, dt); }   // 重組得差不多才敢動
   } else if (a.state === 'huddle') {
     a.stateT -= dt;
     if (a.f < 0.3) shameMoveHuddle(a, t, dt, md);
@@ -10788,11 +10678,13 @@ function updateShameAgent(a, t, dt) {
 }
 
 // ---- 每隻的外觀動畫 ----
+const shameSeenTmp = new THREE.Vector3();
 function animateShameAgent(a, t, dt) {
   const k = a.fTarget > a.f ? 0.18 : 0.055;
   a.f += (a.fTarget - a.f) * (1 - Math.pow(1 - k, dt * 60));   // 與更新率無關，60fps 時跟原本一樣
   a.huddleF += ((a.state === 'huddle' ? 1 : 0) - a.huddleF) * Math.min(1, dt * 4.5);
-  a.group.scale.setScalar(SHAME_SCALE * (1 - 0.38 * a.huddleF) * (1 - 0.42 * (a.small || 0)));   // 【M5】看到傲慢、白天、偷偷趕路時把自己縮小
+  const tie = Knot.look(a, dt);   // 【M5】和同類糾纏：變大、線條伸向對方
+  a.group.scale.setScalar(SHAME_SCALE * (1 - 0.38 * a.huddleF) * (1 - 0.42 * (a.small || 0) * (1 - tie.big)) * (1 + Knot.CFG.BIG * tie.big));   // 【M5】看到傲慢、白天、偷偷趕路時把自己縮小
   a.hit.scale.setScalar(1 + a.f * 1.7);
 
   // 【M5】塗鴉球是軟的：身體加速時外圈的線條來不及跟上，會被甩在後面、再彈回來（彈簧）
@@ -10818,13 +10710,15 @@ function animateShameAgent(a, t, dt) {
   const _c = Math.cos(a.group.rotation.y), _s = Math.sin(a.group.rotation.y), _k = (1 - Math.min(1, a.f * 2)) / SHAME_SCALE;
   const softX = a.soft ? (a.soft.x * _c - a.soft.z * _s) * _k : 0, softZ = a.soft ? (a.soft.x * _s + a.soft.z * _c) * _k : 0;
 
+  const tieX = (tie.tx * _c - tie.tz * _s) * _k, tieZ = (tie.tx * _s + tie.tz * _c) * _k, tied = Math.abs(tieX) + Math.abs(tieZ) > 0.01;
+
   const f = a.f;
   const grpScale = 1 - 0.66 * f * f * (3 - 2 * f);   // 每團塗鴉邊散邊縮成小鬼頭
   const faceT = Math.max(0, Math.min(1, (f - 0.3) / 0.55)), faceEase = faceT * faceT * (3 - 2 * faceT);
   const turnT = Math.max(0, Math.min(1, (f - 0.35) / 0.5)), turnEase = turnT * turnT * (3 - 2 * turnT);
   if (turnEase > 0) a.group.getWorldQuaternion(shameGroupInvQuat).invert();
 
-  a.scribbles.forEach((scribble) => {
+  if (Batch.seen(a.group.getWorldPosition(shameSeenTmp), 9)) a.scribbles.forEach((scribble) => {   // 【M5】鏡頭外的線條不用算
     const ud = scribble.userData;
     shamePosTmp.lerpVectors(ud.closedPos, ud.scatterPos, f);
     if (f > 0.05) {
@@ -10835,6 +10729,10 @@ function animateShameAgent(a, t, dt) {
     if (softX || softZ) {   // 每條線軟硬不同，所以甩動有先有後
       const w = 0.35 + 0.9 * Math.abs(Math.sin(ud.jitterSeed * 7.3));
       shamePosTmp.x += softX * w; shamePosTmp.z += softZ * w;
+    }
+    if (tied) {   // 少數幾條線整條跨到對方身上，其他的只伸一點
+      const w = Math.pow(Math.abs(Math.sin(ud.jitterSeed * 5.1)), 3);
+      shamePosTmp.x += tieX * w; shamePosTmp.z += tieZ * w;
     }
     scribble.position.copy(shamePosTmp);
 
@@ -10854,13 +10752,6 @@ function animateShameAgent(a, t, dt) {
     updateScribbleDraw(scribble, dt);
   });
 
-  const pos = a.particles.geometry.attributes.position;
-  for (let i = 0; i < a.vels.length; i++) {
-    const v = a.vels[i], r = v.baseR + f * 5.0;
-    v.theta += v.speed;
-    pos.setXYZ(i, r * Math.cos(v.theta), pos.getY(i) + Math.sin(t * 2 + i) * 0.01, r * Math.sin(v.theta));
-  }
-  pos.needsUpdate = true;
   a.group.rotation.y += 0.18 * dt;
 }
 
@@ -10868,6 +10759,7 @@ function updateShamePopulation(t, dt) {
   updateShameHazards(t, dt);
   Bond.update(dt);
   shameAgents.forEach((a) => { Bond.feel(a, dt); updateShameAgent(a, t, dt); });
+  Knot.update(dt);   // 【M5】累了的羞恥找同類糾纏
   shameEncounters();
   shameAgents.forEach((a) => { shameResolve(a.group.position); animateShameAgent(a, t, dt); });
   shameHudT -= dt;
@@ -10881,6 +10773,8 @@ function refreshShameHud() {
   if (c('burst')) parts.push(`解體 ${c('burst')}`);
   if (c('huddle')) parts.push(`護核 ${c('huddle')}`);
   if (c('flush')) parts.push(`泛紅 ${c('flush')}`);
+  const tangle = shameAgents.filter(Knot.tangled).length;
+  if (tangle) parts.push(`糾纏 ${tangle}`);
   const out = shameAgents.filter((a) => a.trip), rest = out.filter((a) => a.shelter).length, hid = out.filter((a) => !a.shelter && a.trip.phase === 'rest').length;
   if (View.shame) parts[0] = '正跟著一隻羞恥';
   if (out.length - rest - hid) parts.push(`在外面走動 ${out.length - rest - hid}`);
@@ -10937,20 +10831,21 @@ function setSpecies(species, stay) {
   if (typeof SinsVoice !== 'undefined') SinsVoice.setActive(species === 'sins');
 
   // 場景底色連動：深色場景（羞恥／虛無／七大罪）時 HUD 紙底同步加深
-  document.body.classList.remove('scene-love', 'scene-shame', 'scene-void', 'scene-sins');
+  document.body.classList.remove('scene-love', 'scene-shame', 'scene-void', 'scene-sins', 'scene-recall');
   document.body.classList.add('scene-' + species);
 
   const tabLove = document.getElementById('tab-love');
   const tabShame = document.getElementById('tab-shame');
   const tabVoid = document.getElementById('tab-void');
-  const tabSins = document.getElementById('tab-sins');
+  const tabSins = document.getElementById('tab-sins'), tabRecall = document.getElementById('tab-recall');
+  const recallInfo = document.getElementById('recall-info'), recallActions = document.getElementById('recall-actions');
   const mainLight = scene.getObjectByName('mainLight');
   const backLight = scene.getObjectByName('backLight');
 
   // 清除所有 Tab active 狀態
-  [tabLove, tabShame, tabVoid, tabSins].forEach(t => t && t.classList.remove('active', 'love-theme', 'shame-theme', 'void-theme', 'sins-theme'));
-  [hudHeader, loveInfo, shameInfo, voidInfo, sinsInfo, actionsPanel, hudFooter, categoryBadge].forEach(el => {
-    if (el) el.classList.remove('love-theme', 'shame-theme', 'void-theme', 'sins-theme');
+  [tabLove, tabShame, tabVoid, tabSins, tabRecall].forEach(t => t && t.classList.remove('active', 'love-theme', 'shame-theme', 'void-theme', 'sins-theme', 'recall-theme'));
+  [hudHeader, loveInfo, shameInfo, voidInfo, sinsInfo, recallInfo, actionsPanel, hudFooter, categoryBadge].forEach(el => {
+    if (el) el.classList.remove('love-theme', 'shame-theme', 'void-theme', 'sins-theme', 'recall-theme');
   });
 
   // 隱藏全部
@@ -10981,6 +10876,7 @@ function setSpecies(species, stay) {
   shameInfo.style.display = 'none';
   voidInfo.style.display = 'none';
   if (sinsInfo) sinsInfo.style.display = 'none';
+  recallInfo.style.display = recallActions.style.display = 'none';
 
   loveActions.style.display = 'none';
   shameActions.style.display = 'none';
@@ -11023,8 +10919,7 @@ function setSpecies(species, stay) {
     categoryBadge.classList.add('love-theme');
 
     categoryBadge.innerText = "正・正向情緒陣營";
-    speciesTitle.innerHTML = '<span>愛（LOVE）</span>';
-    speciesSubtitle.innerText = "人類消失 500 年後 ｜ 強效同化・生命熾熱燃燒與共鳴之核";
+    Origin.show('love', "人類消失 500 年後 ｜ 強效同化・生命熾熱燃燒與共鳴之核");
     document.getElementById('panel-title').innerText = "愛・行為與能量指令";
     hoverHintText.innerHTML = '<svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v2H4zm0 14h16v2H4zM2 6h2v12H2zm18 0h2v12h-2zM8 9h2v6H8z"/><path d="M6 11h6v2H6zm8-2h2v2h-2zm2 4h2v2h-2z"/></svg> <span class="kbd">W</span><span class="kbd">A</span><span class="kbd">S</span><span class="kbd">D</span> 跟著愛時帶牠飛 ｜ <span class="kbd">空白</span> 上升 ｜ <span class="kbd">Shift</span> 下降';
 
@@ -11054,8 +10949,7 @@ function setSpecies(species, stay) {
 
     promptBox.style.display = 'flex';
     categoryBadge.innerText = "反・負面情緒陣營";
-    speciesTitle.innerHTML = '<span>羞恥（SHAME）</span>';
-    speciesSubtitle.innerText = "人類消失 500 年後 ｜ 視覺迴避與脆弱防禦之核";
+    Origin.show('shame', "人類消失 500 年後 ｜ 視覺迴避與脆弱防禦之核");
     document.getElementById('panel-title').innerText = "羞恥行為指令";
     hoverHintText.innerHTML = '<svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v2H9zM7 6h2v2H7zm8 0h2v2h-2zm4-2h2v2h-2zm2-2h2v2h-2zM0 10h3v2H0zm21 0h3v2h-3zM3 4h2v2H3zM1 2h2v2H1zm6 12h2v2H7zm8 0h2v2h-2zM5 8h2v6H5zm12 0h2v6h-2zm-8 8h6v2H9zm0 4h6v2H9zm0-2h2v2H9zm4 0h2v2h-2zM11 0h2v3h-2z"/></svg> <b>游標靠近</b>：它默默逃開｜<b>碰到本體</b>：自我瓦解';
 
@@ -11077,8 +10971,7 @@ function setSpecies(species, stay) {
     categoryBadge.classList.add('void-theme');
 
     categoryBadge.innerText = "中立・概念遺忘陣營";
-    speciesTitle.innerHTML = '<span>虛無（VOID）</span>';
-    speciesSubtitle.innerText = "人類消失 500 年後 ｜ 秩序、平靜、遺忘與中立之核";
+    Origin.show('void', "人類消失 500 年後 ｜ 秩序、平靜、遺忘與中立之核");
     document.getElementById('panel-title').innerText = "虛無行為指令";
     hoverHintText.innerHTML = '<svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v2H9zM7 6h2v2H7zm8 0h2v2h-2zm4-2h2v2h-2zm2-2h2v2h-2zM0 10h3v2H0zm21 0h3v2h-3zM3 4h2v2H3zM1 2h2v2H1zm6 12h2v2H7zm8 0h2v2h-2zM5 8h2v6H5zm12 0h2v6h-2zm-8 8h6v2H9zm0 4h6v2H9zm0-2h2v2H9zm4 0h2v2h-2zM11 0h2v3h-2z"/></svg> <b>點擊指令</b>：可測試虛無 3 大動態能力';
 
@@ -11116,8 +11009,7 @@ function setSpecies(species, stay) {
     categoryBadge.classList.add('sins-theme');
 
     categoryBadge.innerText = "罪・共生群落生態陣營";
-    speciesTitle.innerHTML = '<span>七大罪生態系（SEVEN DEADLY SINS）</span>';
-    speciesSubtitle.innerText = "深層意識群落 ｜ 相互寄生・制衡共鳴之七位一體生物圈";
+    // 標題區由 selectSin 填：點選哪一隻就換成哪一隻
     document.getElementById('panel-title').innerText = "七大罪生態指令";
     hoverHintText.innerHTML = '<svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v2H9zM7 6h2v2H7zm8 0h2v2h-2zm4-2h2v2h-2zm2-2h2v2h-2zM0 10h3v2H0zm21 0h3v2h-3zM3 4h2v2H3zM1 2h2v2H1zm6 12h2v2H7zm8 0h2v2h-2zM5 8h2v6H5zm12 0h2v6h-2zm-8 8h6v2H9zm0 4h6v2H9zm0-2h2v2H9zm4 0h2v2h-2zM11 0h2v3h-2z"/></svg> <b>點擊生物或標籤</b>：可切換焦點對焦與測試群落生態反應';
 
@@ -11125,6 +11017,18 @@ function setSpecies(species, stay) {
     if (backLight) backLight.color.setHex(0xef4444);
 
     selectSin('all', !stay);
+  } else if (species === 'recall') {
+    // 【M5】懷念：住在住宅區，天空和光線跟愛一樣；鏡頭一定跟著牠（view.js 的 pick）
+    applyLoveDaylight();
+    controls.autoRotate = false;
+    tabRecall.classList.add('active');
+    [tabRecall, hudHeader, recallInfo, actionsPanel, hudFooter, categoryBadge].forEach((el) => el.classList.add('recall-theme'));
+    recallInfo.style.display = recallActions.style.display = 'flex';
+    categoryBadge.innerText = '暖・痛・記憶陣營';
+    Origin.show('recall', '人類消失 500 年後 ｜ 反覆揉捏、不斷走樣的記憶之核');
+    document.getElementById('panel-title').innerText = '懷念行為指令';
+    hoverHintText.innerHTML = '<b>下方按鈕</b>：喚起回憶、揉捏、散落 ｜ <b>移動視角或按 Esc</b>：放開牠';
+    Recall.hud();
   }
   View.onSpecies(stay);
 }
@@ -11161,6 +11065,9 @@ function setupUI() {
     shameAgents.forEach((a) => { if (on || a.flushed) shameSetFlush(a, on, Infinity); });
     refreshShameHud();
   });
+
+  // [懷念 按鈕]
+  ['remember', 'crumple', 'scatter'].forEach((k) => document.getElementById('btn-recall-' + k).addEventListener('click', () => Recall.command(k)));
 
   // [虛無 按鈕]
   document.getElementById('btn-void-devour').addEventListener('click', triggerVoidDevour);
@@ -11201,6 +11108,7 @@ function setupUI() {
       if (typeof LoveVoice !== 'undefined') await LoveVoice.toggle(currentSpecies === 'love');
       if (typeof ShameVoice !== 'undefined') await ShameVoice.toggle(currentSpecies === 'shame');
       if (typeof SinsVoice !== 'undefined') await SinsVoice.toggle(currentSpecies === 'sins');
+      if (typeof RecallVoice !== 'undefined') await RecallVoice.toggle();   // 懷念：靠近就聽得到
     };
     events.forEach((n) => window.addEventListener(n, start, true));
     if (Tone.context.state === 'running') start();   // 有些瀏覽器記得你常來，不用點就能出聲
@@ -11214,6 +11122,8 @@ function setupUI() {
       loveCamFrom.copy(camera.position);
       loveCamFromT.copy(controls.target);
       loveCamBlend = 0;
+    } else if (currentSpecies === 'recall') {
+      View.pick('recall', Recall);
     } else if (currentSpecies === 'shame') {
       View.release();
       shameOverviewCam();
@@ -11234,6 +11144,7 @@ function onWindowResize() {
 // -------------------------------------------------------------
 function animate() {
   requestAnimationFrame(animate);
+  if (!Power.due()) return;   // 【M5】幀數上限（power.js）
 
   const elapsedTime = clock.getElapsedTime();
   const frameDelta = animate._lastT === undefined ? 0.016 : Math.min(elapsedTime - animate._lastT, 0.1);
@@ -11341,6 +11252,7 @@ function animate() {
       // 圓弧圓心要落在身體中心：翅膀根部退到圓的最後方（圓半徑 = 1/C，再乘翅膀放大）
       const hugRootZ = -0.12 - hugScale / LOVE_HUG_CURVE; // 身體中心在 z≈-0.12
 
+      const seen = Batch.seen(la.group.position, 9);   // 【M5】鏡頭外的羽毛不用算
       loveWings.forEach((w) => {
         const flap = Math.sin(la.wingPhase + w.phase);
 
@@ -11355,7 +11267,7 @@ function animate() {
         w.pivot.rotation.z = w.side * (0.22 + flap * flapAmp - wingDroop) * (1 - e) + w.side * flap * 0.02 * e;
         w.pivot.scale.setScalar(hugScale);
 
-        w.feathers.forEach((f, idx) => {
+        if (seen) w.feathers.forEach((f, idx) => {
           const ud = f.userData;
           const follow = Math.sin(la.wingPhase + w.phase - idx * 0.16);
           // 環抱時羽毛由「朝外伸」逐漸轉成「朝下垂」，像披風順著身體垂下（直羽毛朝外伸會戳出圓弧外）
@@ -11388,7 +11300,7 @@ function animate() {
     }
 
     // 粒子急速匯流向心核（覓食吸收殘影微粒）
-    if (loveParticles) {
+    if (loveParticles && LOVE_DUST) {
       const positions = loveParticles.geometry.attributes.position.array;
       const vels = loveParticleVels;
 
@@ -11450,20 +11362,6 @@ function animate() {
     // 古文明符文：螺旋靠近核心 → 被吸入 → 外側補新的
     updateVoidRunes(frameDelta);
 
-    if (voidParticles) {
-      const positions = voidParticles.geometry.attributes.position.array;
-      const vels = voidParticles.userData.velocities;
-
-      for (let i = 0; i < vels.length; i++) {
-        vels[i].theta += vels[i].speed;
-        const r = vels[i].r;
-        positions[i * 3] = r * Math.cos(vels[i].theta);
-        positions[i * 3 + 2] = r * Math.sin(vels[i].theta);
-        positions[i * 3 + 1] += Math.sin(elapsedTime + i) * 0.008;
-      }
-      voidParticles.geometry.attributes.position.needsUpdate = true;
-      voidParticles.rotation.y += 0.001;
-    }
 
     // 紙片朝向：進入二維時朝「按鈕當下快照的鏡頭方向」轉正（v→1 混向快照），
     // 回到三維時目標退回正向，整組自然轉回原位
@@ -11485,7 +11383,6 @@ function animate() {
     if (sinCreatures.pride) {
       const p = sinCreatures.pride;
       p.halo1.rotation.z += 0.012 * frenzyMult;
-      p.halo2.rotation.y -= 0.018 * frenzyMult;
       p.crownGroup.rotation.y += 0.008 * frenzyMult;
       p.core.rotation.y += 0.006;
       p.glassMats.forEach(gm => setSinsUniform(gm, elapsedTime, uFrenzyVal));
@@ -11531,19 +11428,6 @@ function animate() {
         g.coins.setMatrixAt(i, g.coinDummy.matrix);
       }
       g.coins.instanceMatrix.needsUpdate = true;
-      if (g.particles) {
-        const positions = g.particles.geometry.attributes.position.array;
-        const pData = g.pData;
-        for (let i = 0; i < pData.length; i++) {
-          pData[i].theta += pData[i].speed * frenzyMult;
-          pData[i].r -= 0.004 * frenzyMult;
-          if (pData[i].r < 0.7) pData[i].r = 2.4 + Math.random() * 0.8;
-          positions[i * 3] = pData[i].r * Math.cos(pData[i].theta);
-          positions[i * 3 + 1] = pData[i].y + Math.sin(elapsedTime * 2 + i) * 0.08;
-          positions[i * 3 + 2] = pData[i].r * Math.sin(pData[i].theta);
-        }
-        g.particles.geometry.attributes.position.needsUpdate = true;
-      }
       if (!swarmLock) g.group.position.y = g.group.userData.basePos.y + Math.sin(elapsedTime * 1.8 + 1) * 0.12;
     }
 
@@ -11660,17 +11544,11 @@ function animate() {
         r.scale.set(sc, sc, 1);
         r.material.opacity = Math.sin(ph * Math.PI) * 0.4 * (1 + uFrenzyVal * 0.6);
       });
-      // 灰燼微粒緩慢下沉並向中心靠攏
-      const mpos = sl.motes.geometry.attributes.position.array;
-      for (let i = 0; i < mpos.length; i += 3) {
-        mpos[i + 1] -= 0.0035;
-        mpos[i] *= 0.9995; mpos[i + 2] *= 0.9995;
-        if (mpos[i + 1] < 0.05) { const a = Math.random() * Math.PI * 2, r = 0.8 + Math.random() * 2.4; mpos[i] = Math.cos(a) * r; mpos[i + 1] = 3.4; mpos[i + 2] = Math.sin(a) * r; }
-      }
-      sl.motes.geometry.attributes.position.needsUpdate = true;
     }
 
     if (typeof SinGait !== 'undefined') SinGait.update(frameDelta);   // 【M5】走路的身體動作（gait.js；排在各自的常態動作之後）
+    Recall.update(frameDelta);   // 【M5】懷念
+    Feed.update(frameDelta);   // 【M5】怠慢、傲慢補充能量（feed.js；要排在身體動作之後，才能改牠們的光）
     Ecology.onGround(frameDelta);   // 【M5】走到城外時踩在地面上
 
     // 罪孽狂宴：七隻各自的 5 秒編舞（蓋在上面各自的常態動作之上）
@@ -11686,21 +11564,6 @@ function animate() {
       pulse.material.opacity = 0.6 + Math.sin(elapsedTime * 6 + pulse.userData.t * 12) * 0.3;
     });
 
-    // 共生孢子雲流動
-    if (sinSpores) {
-      const pos = sinSpores.geometry.attributes.position.array;
-      const vels = sinSporeVels;
-      for (let i = 0; i < vels.length; i++) {
-        vels[i].theta += vels[i].speed * frenzyMult;
-        vels[i].y += vels[i].yDrift;
-        if (vels[i].y > 4.5) vels[i].y = -4.5;
-        if (vels[i].y < -4.5) vels[i].y = 4.5;
-        pos[i * 3] = vels[i].r * Math.cos(vels[i].theta);
-        pos[i * 3 + 1] = vels[i].y;
-        pos[i * 3 + 2] = vels[i].r * Math.sin(vels[i].theta);
-      }
-      sinSpores.geometry.attributes.position.needsUpdate = true;
-    }
 
     // 共生光絲跟隨兩端（端點沒動就不重建）
     updateSinsWeb();

@@ -6,7 +6,7 @@
 //   2. 圖示提示：滑鼠移到圖示上（或用 Tab 鍵選到）顯示補充說明
 //   3. 觀察日誌：ecology.js 每發生一件事就呼叫 LabUI.note()
 //   4. 底部工作列：把標本檔案裡的即時狀態抄一份過來，收起檔案也看得到
-//   5. 聲音開關：右下角的喇叭展開四個生態系，各自開關，會記住
+//   5. 聲音開關：右下角的喇叭展開每個物種，各自開關，會記住
 // =============================================================
 const LabUI = (function () {
   const $ = (id) => document.getElementById(id);
@@ -15,8 +15,8 @@ const LabUI = (function () {
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* 不記也沒關係 */ } },
   };
-  const NAME = { love: '愛', shame: '羞恥', void: '虛無', sins: '七大罪' };
-  const STATE = { love: 'love-energy-text', shame: 'current-state-text', void: 'void-state-text', sins: 'sin-state-text' };
+  const NAME = { love: '愛', shame: '羞恥', void: '虛無', sins: '七大罪', recall: '懷念' };
+  const STATE = { love: 'love-energy-text', shame: 'current-state-text', void: 'void-state-text', sins: 'sin-state-text', recall: 'recall-state-text' };
 
   // ---------- 1. 紀錄視窗：每一頁各自一個，可以同時開著 ----------
   const TITLE = { file: '標本檔案', log: '觀察日誌', meet: '互動關係', help: '操作說明' };
@@ -164,8 +164,9 @@ const LabUI = (function () {
     put($('tag-time'), sp === 'void' ? '' : hhmm());
     const text = $(STATE[sp]).textContent;
     put($('tag-state'), text); $('tag-state').title = text;
-    $('tag-bar').hidden = sp !== 'love';            // 只有愛有能量條
-    if (sp === 'love') { bar.className = loveBar.className; bar.style.width = loveBar.style.width; }
+    const full = sp === 'love' ? loveBar : sp === 'recall' ? $('recall-paper-bar') : null;   // 愛的能量、懷念剩下的紙
+    $('tag-bar').hidden = !full;
+    if (full) { bar.className = full.className; bar.style.width = full.style.width; }
   }
   setInterval(refresh, 300);
 
@@ -182,8 +183,8 @@ const LabUI = (function () {
   new MutationObserver(popHint).observe(hint, { childList: true, characterData: true, subtree: true });
 
   // ---------- 5. 聲音開關 ----------
-  const VOICE = { love: LoveVoice, shame: ShameVoice, sins: SinsVoice, void: VoidVoice };
-  const SOUND_NOTE = { love: '門鈴', shame: '收音機雜訊', sins: '七種工廠聲', void: '哼鳴、嚎叫' };
+  const VOICE = { love: LoveVoice, shame: ShameVoice, sins: SinsVoice, void: VoidVoice, recall: RecallVoice };
+  const SOUND_NOTE = { love: '門鈴', shame: '收音機雜訊', sins: '七種工廠聲', void: '哼鳴、嚎叫', recall: '揉紙' };
   const soundBtn = $('btn-sound'), menu = $('sound-menu');
   const spk = (on) => `<svg class="px-icon spk" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9h4v6H2zm4-2h2v10H6zm2-2h2v14H8zm2-2h2v18h-2z${on ? 'M15 9h2v6h-2zM19 6h2v12h-2z' : 'M14 8h2v2h-2zM20 8h2v2h-2zM16 10h4v4h-4zM14 14h2v2h-2zM20 14h2v2h-2z'}"/></svg>`;
   const off = new Set((store.get('lab-mute') || '').split(',').filter((k) => k in SOUND_NOTE));

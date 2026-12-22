@@ -157,7 +157,7 @@ const Kin = (function () {
     if (gap > 0 || night() < 0.75 || World.time > 0.8 || isSinsActionRunning) return;   // 太晚就不出門了，不然半路會天亮
     gap = rnd(CFG.OUT_GAP[0], CFG.OUT_GAP[1]);
     if (shameAgents.filter((s) => s.trip).length >= CFG.OUT_MAX) return;
-    const c = shameAgents.filter((s) => !s.trip && s.state === 'roam' && s.f < 0.1 && s.fear < 0.2 && !s.gaze);
+    const c = shameAgents.filter((s) => !s.trip && !s.knot && s.state === 'roam' && s.f < 0.1 && s.fear < 0.2 && !s.gaze);
     if (!c.length) return;
     const s = pick(c);
     // 去找怠慢，或是在別的生態系找個牆角躲著

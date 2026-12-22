@@ -152,6 +152,9 @@ const Nature = (function () {
   function scatter(G, geo, mat, list) {
     const tiles = new Map();
     list.forEach((o) => { const k = Math.floor(o.x / 140) + ',' + Math.floor(o.z / 140); if (!tiles.has(k)) tiles.set(k, []); tiles.get(k).push(o); });
+    // 只有幾棵的零碎小塊併成一塊：少叫顯示卡很多次，多畫的樹很少
+    const few = []; tiles.forEach((part, k) => { if (part.length < 40) { few.push(...part); tiles.delete(k); } });
+    if (few.length) tiles.set('few', few);
     tiles.forEach((part) => {
       const g = new THREE.BufferGeometry(), box = new THREE.Box3(), v = new THREE.Vector3();
       for (const n in geo.attributes) g.setAttribute(n, geo.attributes[n]);
