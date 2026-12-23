@@ -8,7 +8,7 @@
 //   - 點圖上的生物＝只看牠的規則，方塊會沿著線從「做的那一方」走到「另一方」；再點一次看全部
 // 規則的內容照抄程式裡真的會發生的行為，改了行為要回來改 RULES：
 //   愛↔愛 sketch.js（loveShareExchange、loveHealNearby）／羞恥↔羞恥 sketch.js（shameEncounters）、knot.js（糾纏）
-//   愛↔羞恥 bond.js／羞恥↔七大罪 kin.js／懷念 recall.js／怠慢拖慢、罪抬頭看傲慢 feed.js／愛↔七大罪、羞恥的聲音嚇退罪、怠慢擋路 ecology.js
+//   愛↔羞恥 bond.js／羞恥↔七大罪 kin.js／懷念、愛↔懷念、懷念→虛無 recall.js／怠慢拖慢、罪抬頭看傲慢 feed.js／愛↔七大罪、羞恥的聲音嚇退罪、怠慢擋路 ecology.js
 // =============================================================
 const Meet = (function () {
   const $ = (id) => document.getElementById(id);
@@ -22,6 +22,8 @@ const Meet = (function () {
     ['recall', 'remind', ['love', 'greed', 'gluttony'], 'warm', '住宅區的文明小物全是懷念回想時留下的，像出土的古物。被吃掉只有牠能補，但牠會記錯，自己不知道'],
     ['love', 'share', ['love'], 'warm', '光快用完時，有精神的同伴會抱住牠，把光分給牠'],
     ['love', 'heal', ['love'], 'warm', '同伴累倒了，附近的愛會飛過去抱牠，讓翅膀長回來'],
+    ['love', 'mend', ['recall'], 'warm', '懷念的紙用完、散落一地時，愛會飛過來抱住牠，讓原本的那一隻揉回紙團。每救一次就黃一點，救過兩次之後，不一定每次都救得回來'],
+    ['recall', 'rest', ['void'], 'calm', '懷念偶爾走很遠的路，到深山裡待在虛無身邊。在那裡牠不揉紙、不回想，也不消耗，靜一陣子才回來'],
     ['love', 'hug', ['shame'], 'hurt', '愛想抱住羞恥，可是一碰到，羞恥就散開'],
     ['shame', 'calm', ['love'], 'calm', '愛停在遠處待得夠久，羞恥會慢慢習慣，但只認那一隻'],
     ['shame', 'scare', ['love'], 'fear', '羞恥散開時尖細的一聲，會把旁邊的愛嚇得彈開'],
@@ -48,7 +50,7 @@ const Meet = (function () {
   // 七大罪各自怎麼補充能量（2026-12-22 使用者要求）：在圖上點一隻罪，寫在說明的最上面
   //   都是真的會發生的行為：貪婪、暴食、嫉妒、慾、暴怒在 ecology.js、kin.js，怠慢、傲慢在 feed.js
   const ENERGY = {
-    recall: '牠不補充，只會用掉。想一次少一張紙，用完就散落一地，再從別處重新揉成一團',
+    recall: '自己不會補充。想一次少一張紙，用完就散落一地，要等愛來擁抱，紙才會回來，而且不是每次都救得回',
     greed: '到住宅區撿文明碎片，一塊一塊抱在身邊，帶回老家囤著',
     gluttony: '到住宅區找文明碎片，找到就吸進嘴裡，當場吃掉',
     wrath: '撲向愛，或把羞恥嚇散。衝撞和四散的動靜，就是牠的熱能',
@@ -62,6 +64,8 @@ const Meet = (function () {
     hug: ['.##...##.', '####.####', '#########', '#########', '.#######.', '..#####..', '...###...', '....#....'],
     share: ['....#....', '....#....', '.#..#..#.', '...###...', '#####.###', '...###...', '.#..#..#.', '....#....', '....#....'],
     heal: ['...###...', '...###...', '...###...', '#########', '#########', '#########', '...###...', '...###...', '...###...'],
+    rest: ['.........', '..#####..', '.#.....#.', '#..###..#', '#..###..#', '.#.....#.', '..#####..', '.........', '#########'],
+    mend: ['##.....##', '##..#..##', '...###...', '..#####..', '..#####..', '...###...', '##..#..##', '##.....##'],
     shed: ['#...#...#', '.#..#..#.', '.........', '....#....', '##.###.##', '....#....', '.........', '.#..#..#.', '#...#...#'],
     pounce: ['.....###.', '....###..', '...###...', '..######.', '....###..', '...###...', '..##.....', '.##......', '.#.......'],
     steal: ['....#....', '....#....', '...###...', '..#####..', '.###.###.', '.##...##.', '.###.###.', '..#####..'],
@@ -98,7 +102,7 @@ const Meet = (function () {
     return i;
   }
 
-  // ---------- 關係圖：愛在上、七大罪在中間、羞恥在下；虛無中立，沒有線 ----------
+  // ---------- 關係圖：愛在上、七大罪在中間、羞恥在下；虛無中立，只有懷念會去找牠 ----------
   const W = 260, H = 252, NODE = 36, TALL = 44, ROW = 104, LOW = 208;
   const at = { recall: [172, 0], love: [116, 0], shame: [116, LOW], void: [224, 0] };
   SINS.forEach((k, i) => { at[k] = [4 + i * NODE, ROW]; });
@@ -111,6 +115,8 @@ const Meet = (function () {
     if (a === b) { const x = at[a][0] + NODE, y = at[a][1]; return [[x, y + 8], [x + 14, y + 8], [x + 14, y + 30], [x, y + 30]]; }   // 同類：旁邊繞一圈
     if (i >= 0 && j >= 0) return [[cx(a), ROW + TALL + 2], [cx(a), LOWER(a, b)], [cx(b), LOWER(a, b)], [cx(b), ROW + TALL + 2]];   // 罪和罪：從底下繞
     if (a === 'recall' && b === 'love') return [[172, 38], [152, 38]];
+    if (a === 'recall' && b === 'void') return [[204, 38], [224, 38]];
+    if (a === 'love' && b === 'recall') return [[152, 38], [172, 38]];
     if (a === 'recall') return [[cx(a), TALL + 2], [cx(b), ROW - 4]];
     if (i < 0 && j < 0) { const p = [[114, 22], [2, 22], [2, LOW + 22], [114, LOW + 22]]; return a === 'love' ? p : p.reverse(); }          // 愛和羞恥：走左邊外側
     const sin = i >= 0 ? a : b, o = i >= 0 ? b : a, n = SINS.indexOf(sin) - 3;
@@ -145,7 +151,7 @@ const Meet = (function () {
     const li = document.createElement('li'), pic = document.createElement('div'), b = document.createElement('b'), s = document.createElement('p');
     li.className = 'meet-energy'; pic.className = 'meet-pic';
     pic.innerHTML = glyph('energy', 'warm'); pic.prepend(face(k));
-    b.textContent = k === 'recall' ? '懷念不補充，只消耗' : `${NAME[k]}補充能量的方式`; s.textContent = ENERGY[k];
+    b.textContent = k === 'recall' ? '懷念要靠愛才能恢復' : `${NAME[k]}補充能量的方式`; s.textContent = ENERGY[k];
     li.append(pic, b, s);
     return li;
   }

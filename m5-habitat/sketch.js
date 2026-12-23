@@ -3223,7 +3223,7 @@ function buildSinsEnvironment() {
       else {
         for (let j = 0; j < 3; j++) {                                          // 斷口：鋸齒殘磚
           const jh = rnd(0.3, 1.5), jw = cw * rnd(0.15, 0.4);
-          bx(jw, jh, bd * rnd(0.4, 0.95), wm, ox + rnd(-cw / 2 + jw / 2, cw / 2 - jw / 2), ch + jh / 2 - 0.05, rnd(-0.3, 0.3), grp).rotation.z = rnd(-0.2, 0.2);
+          bx(jw, jh, bd * rnd(0.4, 0.95), wm, ox + rnd(-cw / 2 + jw / 2, cw / 2 - jw / 2), ch + jh / 2 - 0.05 - j * 0.06, rnd(-0.3, 0.3), grp).rotation.z = rnd(-0.2, 0.2);   // FIXED-050: 三塊殘磚的底面同高會閃 → 一塊比一塊多埋進牆裡 6 公分
         }
         const fl = Math.max(2.7, Math.floor(ch / 2.7) * 2.7);                  // 樓板外露、垂掛下來
         const slab = bx(cw * 0.95, 0.16, bd * 0.8, plateRustMat, ox, fl - 0.1, fz * 0.2, grp);
@@ -5365,6 +5365,7 @@ function triggerLoveAssimilate(noCost) {
 function runLoveEmbrace(noCost) {
   if (typeof LoveVoice !== 'undefined') LoveVoice.embrace(); // 擁抱時叫得更豐富（10 秒冷卻）
   setLoveFeeding(false); // 抱擁時先收起覓食光線
+  if (typeof Recall !== 'undefined') Recall.embraced(loveCur);   // 【M5】抱到散落的懷念：紙揉回一團
 
   // 雙翼放大並向前環抱合攏
   loveEmbraceTarget = 1.0;
@@ -5376,8 +5377,9 @@ function runLoveEmbrace(noCost) {
     .start();
 
   // 雙翼與光暈向外極限伸展包覆
+  const wide = loveCur && loveCur.ai && loveCur.ai.state === 'mend' ? Recall.CFG.WIDE : 1.8;   // 【M5】抱懷念時不用張那麼大，不然整團紙都被翅膀蓋住
   new TWEEN.Tween(loveGroup.scale)
-    .to({ x: 1.8, y: 1.8, z: 1.8 }, 800)
+    .to({ x: wide, y: wide, z: wide }, 800)
     .easing(TWEEN.Easing.Cubic.Out)
     .start();
 
@@ -5962,6 +5964,11 @@ function loveThink(a, t, dt) {
       }
       break;
     }
+    case 'mend': {   // 【M5】飛去擁抱散落一地的懷念（recall.js）
+      const r = Recall.tickLove(a, p, dt);
+      speed = r.speed; desiredY = r.y;
+      break;
+    }
     case 'visit': {   // 【M5】去找羞恥的一趟
       const r = Bond.tickLove(a, p, dt);
       speed = r.speed; desiredY = r.y;
@@ -6071,7 +6078,7 @@ function loveThink(a, t, dt) {
   if (speed > 0) {
     const want = Math.atan2(ai.target.x - p.x, ai.target.z - p.z);
     let best = null;
-    const look = ai.state === 'visit' || ai.state === 'rescue' ? Math.min(3.2, Math.hypot(ai.target.x - p.x, ai.target.z - p.z) + 0.3) : 3.2;   // 【M5】照著找好的路走時，只看到轉角點為止（不然窄巷轉角前會以為撞牆）
+    const look = ai.state === 'visit' || ai.state === 'rescue' || ai.state === 'mend' ? Math.min(3.2, Math.hypot(ai.target.x - p.x, ai.target.z - p.z) + 0.3) : 3.2;   // 【M5】照著找好的路走時，只看到轉角點為止（不然窄巷轉角前會以為撞牆）
     for (const off of [0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5, 2.2, -2.2]) {
       if (!loveProbeBlocked(p, want + off, look)) { best = want + off; break; }
     }
@@ -11027,7 +11034,7 @@ function setSpecies(species, stay) {
     categoryBadge.innerText = '暖・痛・記憶陣營';
     Origin.show('recall', '人類消失 500 年後 ｜ 反覆揉捏、不斷走樣的記憶之核');
     document.getElementById('panel-title').innerText = '懷念行為指令';
-    hoverHintText.innerHTML = '<b>下方按鈕</b>：喚起回憶、揉捏、散落 ｜ <b>移動視角或按 Esc</b>：放開牠';
+    hoverHintText.innerHTML = '<b>下方按鈕</b>：喚起回憶、揉捏、走去深山、散落 ｜ <b>移動視角或按 Esc</b>：放開牠';
     Recall.hud();
   }
   View.onSpecies(stay);
@@ -11067,7 +11074,7 @@ function setupUI() {
   });
 
   // [懷念 按鈕]
-  ['remember', 'crumple', 'scatter'].forEach((k) => document.getElementById('btn-recall-' + k).addEventListener('click', () => Recall.command(k)));
+  ['remember', 'crumple', 'journey', 'scatter'].forEach((k) => document.getElementById('btn-recall-' + k).addEventListener('click', () => Recall.command(k)));
 
   // [虛無 按鈕]
   document.getElementById('btn-void-devour').addEventListener('click', triggerVoidDevour);

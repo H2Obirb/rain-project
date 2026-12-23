@@ -371,5 +371,8 @@ const Nature = (function () {
     uni.uHaze.value = haze;
     Water.update(dt, sky);
   }
-  return { GRID, BASIN, woods, townDist, waterDist, steep, heightAt, tint, airy, init, update };
+  // 走去虛無那裡的路（懷念用）：每一點的位置和路面高度；gap＝斷橋的缺口
+  const trail = () => ROAD.map((p, i) => { const t = i / (ROAD.length - 1); return { x: p.x, z: p.z, y: Math.max(heightAt(p.x, p.z), roadY(t)) + 0.14 - ss(t, 0.9, 1) * 0.5 }; });
+  const gap = () => ({ x0: bridgeX() - 8.5, x1: bridgeX() + 14 });
+  return { trail, gap, GRID, BASIN, woods, townDist, waterDist, steep, heightAt, tint, airy, init, update };
 })();

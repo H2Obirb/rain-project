@@ -12,19 +12,26 @@
 //     glad    朝著碎片點點頭。牠很滿意，看不出哪裡不對
 //   實心：外層 12 張紙裡面還有塞滿的紙芯，平常不透明
 //   每想一次：少一張紙、縮小一點，剩下的紙更黃更皺；碎片也走樣一點
-//   剩最後一張 → scatter 攤散一地 → gone → gather 在別的地方重新揉成一團，又是白的，形狀也不同
+//   剩最後一張 → scatter 攤散一地 → wait 紙一直留在原地 → 愛飛過來擁抱 → gather 同一隻、同樣的形狀，重新揉回紙團
+//     （2026-12-23 使用者的設定：愛把原本的牠抱回來，不再生成新的懷念。沒有愛來，紙就一直躺在那裡）
+//   被救過的痕跡（同日，使用者選定）：每救一次，紙就黃一點，不會再回到全白。前兩次一定救得回來，之後每次都可能救不回
+//     → fail 紙飄起來又落下 → gone 泛黃的紙永遠留在原地，30 秒後在別處出現另一隻全新的 → born
+//   和虛無相遇（同日，使用者選定）：偶爾離開住宅區走去深山 → trip；在虛無身邊平靜下來，不揉、不回想、不消耗 → still；再走回來
 //
 // 為什麼是揉皺的紙：揉過的紙攤得開，但回不到原本的平整，每再揉一次摺痕就更多（研究來源在 notes.md）
 // 食物鏈：文明小物全部是牠留下的（樣子在 relic.js）。被吃掉的不會自己長回來，只有牠能補；少了越多，牠想得越勤
 // TODO-010: 手感待使用者確認（走多快、多久想一次、失真多明顯）
 // =============================================================
 const Recall = (function () {
-  const CFG = { PAGES: 12, SPEED: 1.1, R: 1.3, SIZE: 1.12, THICK: 0.055, NEAR: 7, GONE: [18, 32], REDO: 0.3 };
+  const CFG = { PAGES: 12, SPEED: 1.1, R: 1.3, SIZE: 1.12, THICK: 0.055, NEAR: 7, REDO: 0.3, NOTICE: 4, HUG: 2.6, REACH: 4.5, SIDE: [3.14, 2.7, 2.2, 1.6], WIDE: 1.15,
+    STAIN: 2.2, SURE: 2, LOSE: [0.25, 0.15], GONE: [30, 30],       // STAIN 每救一次黃多少；前幾次一定救得回；之後救不回的機率（第一次、每次再加）；多久後才有新的（秒）
+    JOURNEY: [540, 0.25], TRIP: 2.7, STILL: [60, 95] };
   const rand = (a, b) => a + Math.random() * (b - a), pick = (arr) => arr[Math.floor(Math.random() * arr.length)], clamp = THREE.MathUtils.clamp, smooth = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
   const TAU = Math.PI * 2, SEG = 13, said = {};
   const note = (k, gap, arr) => { const t = clock.getElapsedTime(); if (said[k] && t - said[k] < gap) return; said[k] = t; Ecology.log(pick(arr)); };
   let group = null, hit, pages = [];
-  const S = { phase: 'walk', t: 0, path: [], open: 0.25, glow: 0, lean: 0, yaw: 0, v: 0, beat: 0, still: 0, lx: 0, lz: 0, goal: null, relic: null, spot: null, count: 0, wait: 0, time: 0 };
+  const S = { phase: 'walk', t: 0, path: [], open: 0.25, glow: 0, lean: 0, yaw: 0, v: 0, beat: 0, still: 0, lx: 0, lz: 0, goal: null, relic: null, spot: null, count: 0, wait: 0, time: 0, help: null, look: 0, y: 0, saved: 0, far0: -240, left: false, back: false, stay: 0 };
+  const remains = [];                                      // 救不回來的那些，紙留在原地
   const pos = { x: 0, z: 0 };
 
   // ---------- 身體：揉皺的白紙，一張一張疊成不規則的團塊 ----------
@@ -78,7 +85,7 @@ const Recall = (function () {
     }
   }
   function flatten(p) {                                    // 攤開在地上的樣子：攤得開，但皺痕還在
-    for (let k = 0; k < NV; k++) { const u = p.uv[k * 2], v = p.uv[k * 2 + 1]; p.flat[k * 3] = u * 0.85; p.flat[k * 3 + 1] = 0.07 + fold(p, u, v) * 0.065; p.flat[k * 3 + 2] = v * 0.85; }
+    for (let k = 0; k < NV; k++) { const u = p.uv[k * 2], v = p.uv[k * 2 + 1]; p.flat[k * 3] = u * 0.85; p.flat[k * 3 + 1] = 0.07 + fold(p, u, v) * 0.045; p.flat[k * 3 + 2] = v * 0.85; }
   }
   function shade(p) {                                      // 摺進去的地方暗一點，白紙才看得出立體
     const C = p.mesh.geometry.attributes.color;
@@ -146,14 +153,20 @@ const Recall = (function () {
   function recopy(p) { p.age++; crumple(p); }
 
   // ---------- 決定去哪裡 ----------
+  // FIXED-052: 牠滾到城鎮的角落時，超出愛的活動範圍，散落後永遠等不到愛 → 只在愛飛得到的地方活動
+  const loveCan = (x, z) => Bond.inRange(x, z, 4);
+  function reach(q) {                                      // 愛的身體比較大：競技場有些角落牠滾得進去，愛進不去
+    const pts = Nav.path(1.9, { x: 0, z: 10 }, q, (x, z) => Bond.inRange(x, z, 1.5)), e = pts && pts[pts.length - 1];
+    return !!e && Math.hypot(e.x - q.x, e.z - q.z) < CFG.REACH - 1;
+  }
   function plan() {
     let best = null;
-    const see = (q, relic) => { const d = Math.hypot(q.x - pos.x, q.z - pos.z), sc = Math.abs(d - 16) + rand(0, 14); if (d > CFG.NEAR && (!best || sc < best.sc)) best = { x: q.x, z: q.z, relic, sc }; };
+    const see = (q, relic) => { if (!loveCan(q.x, q.z)) return; const d = Math.hypot(q.x - pos.x, q.z - pos.z), sc = Math.abs(d - 16) + rand(0, 14); if (d > CFG.NEAR && (!best || sc < best.sc)) best = { x: q.x, z: q.z, relic, sc }; };
     const miss = Ecology.missing(), redo = Math.random() < (miss > 4 ? 0 : miss ? 0.12 : CFG.REDO);   // 大多時候留下新的；東西都還在時，偶爾把舊的再想一遍
     if (redo) for (const r of loveRelics) if (free(r) && Nav.clearAt(CFG.R, r.position.x, r.position.z) >= CFG.R && Math.hypot(r.position.x - pos.x, r.position.z - pos.z) < 45) see(r.position, r);
     if (!best) for (let i = 0; i < 5; i++) { const q = Nav.spot(CFG.R, Math.random() < 0.12 ? 'arena' : 'city', 2.6); if (q) see(q, null); }
-    if (!best) return false;
-    const pts = Nav.path(CFG.R, pos, best);
+    if (!best || !reach(best)) return false;
+    const pts = Nav.path(CFG.R, pos, best, loveCan(pos.x, pos.z) ? loveCan : null);
     if (!pts) return false;
     S.path = pts.slice(1); S.relic = best.relic || null; S.still = 0;
     return S.path.length > 0;
@@ -167,18 +180,168 @@ const Recall = (function () {
   function go(phase) { S.phase = phase; S.t = 0; }
 
   // 紙散在地上的位置
+  // FIXED-053: 散落的紙互相穿過，露出圓斑 → 盡量找空位；真的疊到，就整張放在下面那張的上面
+  const HW = U * 0.85 + 0.03, HL = V * 0.85 + 0.03, STACK = 0.16;
+  let laid = [];
+  function over(a, b) {                                    // 兩張攤平的紙有沒有疊到（各有各的方向）
+    const dx = b.x - a.x, dz = b.z - a.z;
+    for (const [p, q] of [[a, b], [b, a]]) for (const [ux, uz, h] of [[Math.cos(p.t), -Math.sin(p.t), HW], [Math.sin(p.t), Math.cos(p.t), HL]]) {
+      const r = HW * Math.abs(Math.cos(q.t) * ux - Math.sin(q.t) * uz) + HL * Math.abs(Math.sin(q.t) * ux + Math.cos(q.t) * uz);
+      if (Math.abs(dx * ux + dz * uz) > h + r) return false;
+    }
+    return true;
+  }
   function lay(p, spread) {
-    const a = rand(0, TAU), r = Math.sqrt(Math.random()) * spread + 0.3;
-    p.p1.set(Math.sin(a) * r, 0.2 + p.i * 0.015, Math.cos(a) * r);
-    p.q1.setFromAxisAngle(core.set(0, 1, 0), rand(0, TAU));
+    if (p.i === 0) laid = [];
+    let best = null;                                       // 紙會一直躺在這裡等愛來，所以不能落在牆裡
+    for (let n = 0; n < 40 && !(best && best.sc < 1); n++) {
+      const a = rand(0, TAU), r = Math.sqrt(Math.random()) * spread * 1.15 + 0.3, c = { x: Math.sin(a) * r, z: Math.cos(a) * r, t: rand(0, TAU), up: 0 };
+      let hits = 0; for (const o of laid) if (over(c, o)) { hits++; c.up = Math.max(c.up, o.up + 1); }
+      c.sc = c.up * 3 + hits + (Nav.clearAt(0.5, pos.x + c.x, pos.z + c.z) < 0.9 ? 50 : 0);
+      if (!best || c.sc < best.sc) best = c;
+    }
+    laid.push(best);
+    p.p1.set(best.x, 0.2 + best.up * STACK, best.z);
+    p.q1.setFromAxisAngle(core.set(0, 1, 0), best.t);
   }
-  function reborn() {
-    const q = Nav.spot(CFG.R, 'city', 2.6); if (q) { pos.x = q.x; pos.z = q.z; }
-    S.count = 0; S.glow = 0; S.open = 0.25; shape(); stuff();
-    pages.forEach((p, i) => { p.on = true; p.k = 1; p.fly = null; reset(p); lay(p, 3.2); });
-    group.visible = true; go('gather'); RecallVoice.open();
-    note('gather', 5, ['散落的紙一張一張站起來，揉成一團。牠好像不記得以前的事', '懷念在另一處廢墟旁重新揉成一團，紙又是白的了']);
+  // ---------- 愛來擁抱（散落之後，牠自己回不來） ----------
+  const fit = (a) => a.group && !a.dead && !a.dying;
+  function callLove() {                                    // 找最近、有力氣的一隻愛
+    let best = null, bd = 1e9;
+    for (const a of loveAgents) {
+      if (!fit(a) || !['wander', 'forage'].includes(a.ai.state) || a.assimilating || a.energy < 0.5 || S.time < (a.mendRest || 0)) continue;
+      const d = Math.hypot(a.group.position.x - pos.x, a.group.position.z - pos.z); if (d < bd) { bd = d; best = a; }
+    }
+    if (!best) return;
+    if (best.ai.state === 'forage') loveWith(best, () => setLoveFeeding(false));
+    best.ai.state = 'mend'; S.help = { who: best, t: 0, hug: false, hugT: 0, find: 0, path: [], stuck: 0, x: 0, z: 0 };
+    note('call', 5, ['一隻愛看見地上散落的紙，慢慢降下來，往那裡飛去', '紙散了一地，沒有人撿。遠處有一隻愛轉過身，飛了過來']);
   }
+  // FIXED-051: 愛停在鏡頭和紙的中間時，翅膀會把整團紙擋住 → 鏡頭在附近時，盡量繞到紙的對面、面向鏡頭抱，紙團就露在兩片翅膀中間（站不下才改側面）；翅膀也少放大一點
+  function hugSpot(p) {
+    const cx = camera.position.x - pos.x, cz = camera.position.z - pos.z;
+    if (Math.hypot(cx, cz) > 40) return null;              // 沒有人在看：直直飛過去就好
+    const c = Math.atan2(cx, cz); let best = null;
+    for (const o of CFG.SIDE) for (const s of [1, -1]) {
+      const x = pos.x + Math.sin(c + o * s) * 2.4, z = pos.z + Math.cos(c + o * s) * 2.4;
+      if (Nav.clearAt(1.9, x, z) < 1.9 || !Bond.inRange(x, z, 1)) continue;
+      const d = Math.hypot(x - p.x, z - p.z) + (Math.PI - o) * 6; if (!best || d < best.d) best = { x, z, d };
+    }
+    return best;
+  }
+  // 愛這一趟怎麼飛（sketch.js 的 loveThink 呼叫，這時全域變數就是這隻愛的）
+  function tickLove(a, p, dt) {
+    const h = S.help, ai = a.ai, done = () => {
+      if (S.help === h) S.help = null;
+      if (loveEnergy < LOVE_HUNGRY_AT) { ai.state = 'forage'; setLoveFeeding(true); }
+      else { ai.state = 'wander'; new TWEEN.Tween(loveGroup.scale).to({ x: 1, y: 1, z: 1 }, 900).start(); }
+      ai.retargetT = 0; return { speed: 0, y: LOVE_HOVER_Y + a.hoverOff };
+    };
+    if (!h || h.who !== a) { ai.state = 'wander'; ai.retargetT = 0; return { speed: 0, y: LOVE_HOVER_Y + a.hoverOff }; }
+    const dx = pos.x - p.x, dz = pos.z - p.z, d = Math.hypot(dx, dz), low = 1.9;
+    h.t += dt;
+    if (h.hug) {
+      h.hugT += dt; a.heading = Math.atan2(dx, dz);
+      if (h.hugT > 4.5 && !isLoveAssimilating) return done();
+      return { speed: 0, y: low };
+    }
+    if (S.phase !== 'wait') return done();                 // 別隻愛先抱到了
+    if (h.t > 90) { a.mendRest = S.time + 40; return done(); }   // 飛太久到不了：換一隻
+    loveEnergy = Math.max(0, loveEnergy - LOVE_DRAIN_PER_SEC * dt);
+    if (Math.hypot(p.x - h.x, p.z - h.z) > 0.6) { h.x = p.x; h.z = p.z; h.stuck = 0; } else h.stuck += dt;
+    const near = h.spot ? Math.hypot(h.spot.x - p.x, h.spot.z - p.z) < 0.8 : d < CFG.HUG;
+    if (d < CFG.REACH - 0.3) h.close = (h.close || 0) + dt;
+    if (h.t > 30) h.spot = null;                           // 繞太久了：不挑角度，直接飛向紙
+    if (near || (d < CFG.REACH - 0.3 && (h.stuck > 2.5 || h.close > 6))) {   // 紙散在窄的地方，愛擠不進去：就從旁邊抱
+      a.heading = Math.atan2(dx, dz);
+      if (Math.abs(loveBaseY - low - Nav.groundY(p.x, p.z)) < 0.6 && !isLoveAssimilating) { h.hug = true; triggerLoveAssimilate(); }   // 愛原本的光之擁抱，會用掉牠自己的光
+      return { speed: 0, y: low };
+    }
+    if (h.stuck > 3 && !(h.push > 0)) { h.push = 6; h.find = 0; }   // 貼在門柱、牆角上動不了：先回到路中間，再沿著路慢慢走出來
+    h.push = (h.push || 0) - dt; h.find -= dt;
+    if (h.find <= 0) { h.find = 3; if (h.t < 30 && (d > 6 || !h.spot)) h.spot = hugSpot(p); const to = h.spot || pos, pts = Nav.path(1.9, { x: p.x, z: p.z }, to, (x, z) => Bond.inRange(x, z, 1.5)) || Nav.path(1.9, { x: p.x, z: p.z }, to); h.path = pts ? pts.slice(h.push > 0 ? 0 : 1) : []; }
+    while (h.path.length && Math.hypot(h.path[0].x - p.x, h.path[0].z - p.z) < (h.push > 0 ? 0.4 : 1.5)) h.path.shift();
+    const g = h.path[0] || h.spot || pos, gd = Math.hypot(g.x - p.x, g.z - p.z) || 1;
+    if (h.push > 0) { const s = Math.min(gd, 2 * dt); p.x += (g.x - p.x) / gd * s; p.z += (g.z - p.z) / gd * s; a.heading = Math.atan2(g.x - p.x, g.z - p.z); return { speed: 0, y: d < 12 ? low : LOVE_HOVER_Y + a.hoverOff }; }
+    ai.target.set(g.x, 0, g.z);
+    return { speed: LOVE_RESCUE_SPEED * clamp((d - 1.6) / 4, 0.25, 1), y: d < 12 ? low : LOVE_HOVER_Y + a.hoverOff };
+  }
+  // 有一隻愛張開翅膀抱下去了（自己飛來的、或使用者按「光之抱擁」的都算）
+  // 今天救不救得回來：前兩次一定可以，之後越來越難
+  const lost = () => S.saved >= CFG.SURE && Math.random() < Math.min(0.9, CFG.LOSE[0] + CFG.LOSE[1] * (S.saved - CFG.SURE));
+  const stain = () => Math.min(9, S.saved * CFG.STAIN);
+  function embraced(a) {
+    if (S.phase !== 'wait' || !a || !a.group || Math.hypot(a.group.position.x - pos.x, a.group.position.z - pos.z) > CFG.REACH) return;
+    S.glow = 0; S.wait = 1; S.goal = null; S.relic = null; S.spot = null; S.path = [];
+    RecallVoice.open();
+    if (lost()) { go('fail'); note('fail', 5, ['愛抱住了散落的紙。紙飄起來一點，又落了下去', '愛抱了很久。這一次，紙沒有再揉回來']); return; }
+    S.saved++; go('gather');
+    note('gather', 5, ['愛抱住散落的紙。紙一張一張飄起來，揉回原本那一團', '愛的光照在紙上，泛黃退掉了一些，但沒有全部退掉。還是原來那一隻']);
+  }
+
+  // ---------- 救不回來之後 ----------
+  function leave() {                                       // 把散落的紙原樣留在地上（合成一個不會動的零件），本體收起來
+    const P = [], C = [], I = [], v = new THREE.Vector3();
+    for (const p of pages) {
+      const g = p.mesh.geometry, A = g.attributes.position, K = g.attributes.color, base = P.length / 3, col = p.mesh.material.color;
+      p.mesh.updateMatrix();
+      for (let i = 0; i < A.count; i++) { v.fromBufferAttribute(A, i).applyMatrix4(p.mesh.matrix); P.push(v.x, v.y, v.z); C.push(K.getX(i) * col.r, K.getY(i) * col.g, K.getZ(i) * col.b); }
+      for (let i = 0; i < g.index.count; i++) I.push(g.index.getX(i) + base);
+    }
+    const g = new THREE.BufferGeometry(); g.setIndex(I);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, paper()); m.position.set(pos.x, S.y, pos.z); m.name = 'recallRemains'; scene.add(m); remains.push(m); tint(m.material, 0, 0);
+  }
+  function born() {                                        // 30 秒後，別的地方：另一隻，全新的白紙，不認識以前的事
+    let q = null; for (let i = 0; i < 12 && !q; i++) { const c = Nav.spot(CFG.R, 'city', 2.6); if (c && loveCan(c.x, c.z) && reach(c)) q = c; }
+    if (!q) { S.wait = S.t + 5; return; }
+    pos.x = S.lx = q.x; pos.z = S.lz = q.z; S.y = 0; S.count = 0; S.saved = 0; S.glow = 0; S.open = 0.25; S.goal = S.relic = S.spot = null; S.path = [];
+    shape(); stuff(); pages.forEach((p) => { p.on = true; p.k = 1; p.fly = null; p.ghost = false; reset(p); lay(p, 2.8); });
+    group.visible = true; go('born'); RecallVoice.open();
+    note('born', 5, ['另一處廢墟旁，幾張白紙自己揉成了一團。牠是新的，不認識以前那一隻', '沒過多久，住宅區又有了一團白紙。牠不知道地上那些黃掉的紙是誰']);
+  }
+
+  // ---------- 走去深山找虛無 ----------
+  const GATE = { x: 104, z: 0 };                           // 大街往東出城的地方，再過去接山路
+  function journey(back) {
+    const road = Nature.trail().map((p) => ({ x: p.x, z: p.z, y: p.y }));
+    if (back) {
+      let home = null; for (let i = 0; i < 10 && !home; i++) { const c = Nav.spot(CFG.R, 'city', 2.6); if (c && loveCan(c.x, c.z) && reach(c)) home = Nav.path(CFG.R, GATE, c); }
+      S.path = road.reverse().concat(home || [{ x: 60, z: 0 }]);
+    } else {
+      const out = Nav.path(CFG.R, pos, GATE); if (!out) return false;
+      S.path = out.slice(1).concat(road);
+    }
+    S.relic = S.goal = S.spot = null; S.back = back; S.far0 = S.time; go('trip');
+    if (back) note('home', 5, ['懷念又開始揉自己的紙了。牠離開虛無，慢慢滾回住宅區', '安靜結束了。懷念想起還有東西沒想完，往回走']);
+    else note('trip', 5, ['懷念沒有停下來回想。牠離開住宅區，往東邊的山裡滾去', '一團皺紙沿著大街往東，越滾越遠']);
+    return true;
+  }
+  let gap = null;
+  function rollOn(dt) {                                    // 照著路一直滾，回傳現在多快；斷橋那一段被風托著飄過去
+    while (S.path.length && Math.hypot(S.path[0].x - pos.x, S.path[0].z - pos.z) < 0.6) S.path.shift();
+    if (!S.path.length) return 0;
+    gap = gap || Nature.gap();
+    const g = S.path[0], ang = Math.atan2(g.x - pos.x, g.z - pos.z), off = Math.atan2(Math.sin(ang - S.yaw), Math.cos(ang - S.yaw)), wind = pos.x > gap.x0 && pos.x < gap.x1;
+    S.yaw += clamp(off, -2.4 * dt, 2.4 * dt);
+    const was = S.beat; S.beat = (S.beat + dt / (wind ? 3 : 0.8)) % 1; if (S.beat < was && !wind) RecallVoice.roll();
+    const v = wind ? 3.6 : CFG.TRIP * (0.55 + 0.9 * Math.pow(Math.sin(Math.PI * S.beat), 2)) * Math.max(0.15, Math.cos(off)), s = Math.min(Math.hypot(g.x - pos.x, g.z - pos.z), v * dt);
+    pos.x += Math.sin(ang) * s; pos.z += Math.cos(ang) * s;
+    let y = pos.x < 108 ? Nav.groundY(pos.x, pos.z) : roadY();
+    if (wind) { const u = (pos.x - gap.x0) / (gap.x1 - gap.x0); y = lerpY(gap.x0) * (1 - u) + lerpY(gap.x1) * u + 3.4 * Math.sin(Math.PI * u) + 0.25 * Math.sin(S.time * 2.3) * Math.sin(Math.PI * u); note('wind', 30, ['橋斷了。風把懷念托起來，輕輕飄過河面', '懷念從斷橋的邊緣飄了出去，落在對岸']); }
+    S.y += (y - S.y) * (1 - Math.exp(-10 * dt));
+    return v;
+  }
+  let trail = null;
+  function roadY() {                                       // 腳下這段山路多高
+    trail = trail || Nature.trail(); let b = 0, bd = 1e9;
+    for (let i = 0; i < trail.length - 1; i++) {
+      const p = trail[i], q = trail[i + 1], dx = q.x - p.x, dz = q.z - p.z, t = clamp(((pos.x - p.x) * dx + (pos.z - p.z) * dz) / (dx * dx + dz * dz), 0, 1), d = Math.hypot(pos.x - p.x - dx * t, pos.z - p.z - dz * t);
+      if (d < bd) { bd = d; b = p.y + (q.y - p.y) * t; }
+    }
+    return b;
+  }
+  function lerpY(x) { trail = trail || Nature.trail(); return trail.reduce((a, p) => (Math.abs(p.x - x) < Math.abs(a.x - x) ? p : a)).y; }
 
   function fall() {                                        // 鬆開，紙散一地
     alive().forEach((p) => { p.k = 0; }); pages.forEach((p) => { if (!p.on) { p.on = true; p.ghost = true; p.k = 0; } lay(p, 2.8); p.fly = 'fall'; }); go('scatter'); RecallVoice.open(); note('scatter', 5, ['懷念停了一會兒，忽然鬆開，皺紙散了一地。牠忘了自己是誰', '最後一張紙也鬆開了，懷念散落在牠最後想起的東西旁邊']);
@@ -188,21 +351,25 @@ const Recall = (function () {
     if (S.phase !== 'walk') return;                        // 正在回想、散落、重聚：等牠做完
     if (k === 'remember') { S.path = []; S.relic = null; S.goal = null; go('look'); }
     else if (k === 'crumple') { alive().forEach((p) => crumple(p)); RecallVoice.open(); }
+    else if (k === 'journey') journey(false);
     else if (k === 'scatter') fall();
   }
   // 標本檔案的即時狀態
-  const DOING = { walk: () => (S.relic ? '翻滾著，往一件還在的東西靠近' : S.path.length ? '慢慢翻滾，找下一個地方' : '停著，紙偶爾自己折一下'), look: () => '停了下來，好像想起什麼', recall: () => '正在回想，紙越揉越快', place: () => '一張紙飄了出去', glad: () => '很滿意，沒發現哪裡不對', scatter: () => '鬆開了，散落一地', gone: () => '不見了，還沒重新聚起來', gather: () => '重新揉成一團，不記得以前' };
+  const DOING = { walk: () => (S.relic ? '翻滾著，往一件還在的東西靠近' : S.path.length ? '慢慢翻滾，找下一個地方' : '停著，紙偶爾自己折一下'), look: () => '停了下來，好像想起什麼', recall: () => '正在回想，紙越揉越快', place: () => '一張紙飄了出去', glad: () => '很滿意，沒發現哪裡不對', scatter: () => '鬆開了，散落一地', wait: () => (S.help ? '散落一地，有一隻愛正飛過來' : '散落一地，等愛發現'), gather: () => '被愛抱著，重新揉回紙團', fail: () => '愛抱著牠，但紙沒有揉回來', gone: () => '救不回來了，紙留在原地', born: () => '另一隻新的懷念，正揉成一團',
+    trip: () => (S.y > 1 && gap && pos.x > gap.x0 && pos.x < gap.x1 ? '被風托著，飄過斷橋' : S.back ? '從深山回來，往住宅區滾' : '離開住宅區，往深山滾去'), still: () => '在虛無身邊，安靜下來' };
   let hudT = 0;
   function hud() {
-    const n = ['scatter', 'gone'].includes(S.phase) ? 0 : alive().length, bar = document.getElementById('recall-paper-bar');
+    const n = ['scatter', 'wait', 'fail', 'gone'].includes(S.phase) ? 0 : pages.filter((p) => p.on && p.k < 0.5).length, bar = document.getElementById('recall-paper-bar');
     document.getElementById('recall-state-text').textContent = DOING[S.phase]();
     document.getElementById('recall-paper-text').textContent = `${n}／${CFG.PAGES} 張`;
+    document.getElementById('recall-saved-text').textContent = S.saved ? `${S.saved} 次` : '還沒有';
     bar.style.width = n / CFG.PAGES * 100 + '%'; bar.className = 'pixel-bar-fill' + (n <= 3 ? ' low' : n <= 7 ? ' mid' : '');
     document.querySelectorAll('#recall-actions .action-btn').forEach((b) => { b.disabled = S.phase !== 'walk'; });
   }
 
   function step(dt) {
     S.t += dt;
+    if (S.help && (!fit(S.help.who) || S.help.who.ai.state !== 'mend')) S.help = null;   // 飛來的愛半路累倒、消散了：再找別隻
     let want = 0.3, wantGlow = 0.05, lean = 0, speed = 0;
     if (S.phase === 'walk') {
       while (S.path.length && Math.hypot(S.path[0].x - pos.x, S.path[0].z - pos.z) < 0.5) S.path.shift();
@@ -252,18 +419,37 @@ const Recall = (function () {
       want = 0.5; wantGlow = 0.45 * (1 - S.t / 4); lean = 0.5 + 0.5 * Math.sin(S.t * 4.2) * (S.t < 3 ? 1 : 0);   // 點點頭
       if (S.t > 4) {
         S.goal = null;
-        if (alive().length > 1) { S.wait = Ecology.missing() > 4 ? 0.3 : rand(1, 6); go('walk'); if (S.count > 7) note('thin', 90, ['懷念只剩幾張紙了，露出裡面塞得緊緊的紙芯', '懷念身上的紙又黃又皺，越滾越小。牠還在想下一件']); }
+        if (alive().length > 2 && S.time - S.far0 > CFG.JOURNEY[0] && Math.random() < CFG.JOURNEY[1] && journey(false)) return;
+        else if (alive().length > 1) { S.wait = Ecology.missing() > 4 ? 0.3 : rand(1, 6); go('walk'); if (S.count > 7) note('thin', 90, ['懷念只剩幾張紙了，露出裡面塞得緊緊的紙芯', '懷念身上的紙又黃又皺，越滾越小。牠還在想下一件']); }
         else fall();
       }
     } else if (S.phase === 'scatter') {
       want = 1;
       pages.forEach((p) => { p.k = smooth((S.t - p.i * 0.12) / 2.2); });
-      if (S.t > 13) { go('gone'); group.visible = false; pages.forEach((p) => { p.ghost = false; p.fly = null; }); S.wait = rand(CFG.GONE[0], CFG.GONE[1]); }
-    } else if (S.phase === 'gone') { if (S.t > S.wait) reborn(); return; }
-    else if (S.phase === 'gather') {
+      if (S.t > 4) { go('wait'); S.look = CFG.NOTICE; pages.forEach((p) => { p.ghost = false; p.fly = null; p.k = 1; }); }
+    } else if (S.phase === 'wait') {                       // 紙留在原地，不消失也不自己聚起來，等愛來抱
+      wantGlow = 0;
+      if (!S.help && (S.look -= dt) <= 0) { S.look = 0.5; callLove(); }
+    } else if (S.phase === 'gather') {
       want = 0.7; wantGlow = 0.6;
-      pages.forEach((p) => { p.k = 1 - smooth((S.t - 1 - p.i * 0.18) / 2); });
-      if (S.t > 5.5) { S.goal = null; S.wait = 1; go('walk'); }
+      pages.forEach((p) => { p.k = 1 - smooth((S.t - 0.5 - p.i * 0.1) / 1.5); p.age = Math.max(Math.min(p.age, stain()), p.age - dt * 4); });   // 翅膀合起來的時候，紙一張張飄回來，泛黃退掉一些，但留下被救過的痕跡
+      S.count = Math.max(0, S.count - dt * 4);
+      if (S.t > 4.5) { S.count = 0; pages.forEach((p) => { p.age = stain(); }); go('walk'); }
+    } else if (S.phase === 'fail') {                       // 飄起來一點，又落回去
+      wantGlow = S.t < 2 ? 0.25 : 0;
+      pages.forEach((p) => { p.k = 1 - 0.3 * Math.pow(Math.sin(Math.PI * clamp((S.t - 0.4 - p.i * 0.08) / 2.6, 0, 1)), 2); });
+      if (S.t > 6) { pages.forEach((p) => { p.k = 1; }); S.wait = rand(CFG.GONE[0], CFG.GONE[1]); S.left = false; go('gone'); }
+    } else if (S.phase === 'gone') { if (S.left && S.t > S.wait) born(); return; }
+    else if (S.phase === 'born') {
+      want = 0.7; wantGlow = 0.4;
+      pages.forEach((p) => { p.k = 1 - smooth((S.t - 1.5 - p.i * 0.18) / 2); });
+      if (S.t > 6) { S.wait = 1; S.far0 = S.time; go('walk'); }
+    } else if (S.phase === 'trip') {
+      speed = rollOn(dt);
+      if (!S.path.length) { if (S.back) { S.y = 0; S.wait = 1; S.goal = null; go('walk'); } else { S.stay = rand(CFG.STILL[0], CFG.STILL[1]); go('still'); View.frame(Recall, Nature.BASIN.x, Nature.BASIN.z, 24, 0.2); note('still', 5, ['懷念停在虛無身邊。牠的紙不再折了', '虛無沒有看牠。懷念第一次安靜下來，什麼都沒有想']); } }
+    } else if (S.phase === 'still') {                      // 平靜：不揉、不回想、不消耗，只跟著虛無慢慢呼吸
+      want = 0.12 + 0.1 * Math.sin(S.time * 0.7); wantGlow = 0;
+      if (S.t > S.stay) journey(true);
     }
     if (S.spot && (S.phase === 'look' || S.phase === 'place' || S.phase === 'glad')) { const a = Math.atan2(S.spot.x - pos.x, S.spot.z - pos.z); if (Math.hypot(S.spot.x - pos.x, S.spot.z - pos.z) > 0.3) S.yaw += Math.atan2(Math.sin(a - S.yaw), Math.cos(a - S.yaw)) * Math.min(1, dt * 1.5); }
     const e = (r) => 1 - Math.exp(-r * dt);
@@ -271,7 +457,7 @@ const Recall = (function () {
   }
   // 不和罪疊在一起：牠很輕，被擠到旁邊
   function giveWay(dt) {
-    if (S.phase === 'gone' || S.phase === 'scatter') return;
+    if (['wait', 'scatter', 'gather', 'fail', 'gone', 'born', 'still'].includes(S.phase) || pos.x > 90) return;
     for (const k in sinCreatures) {
       const b = sinCreatures[k].group.userData.basePos; if (b.y > 6) continue;
       const dx = pos.x - b.x - SINS_ORIGIN.x, dz = pos.z - b.z - SINS_ORIGIN.z, d = Math.hypot(dx, dz) || 0.01, r = SINS_MOVE[k].r * 0.8 + CFG.R;
@@ -281,9 +467,8 @@ const Recall = (function () {
 
   const _q = new THREE.Quaternion(), _r = new THREE.Quaternion(), _p = new THREE.Vector3(), _ax = new THREE.Vector3();
   function draw(dt) {
-    group.position.set(pos.x, 0, pos.z);
+    group.position.set(pos.x, S.y, pos.z);
     const n = alive().filter((p) => p.fly !== 'send' && !p.ghost).length;
-    const fade = S.phase === 'scatter' ? 1 - smooth((S.t - 6) / 6) : S.phase === 'gather' ? smooth(S.t / 1.5) : 1;
     const size = CFG.SIZE * (0.62 + 0.38 * n / CFG.PAGES) * (1 + 0.16 * S.open + 0.035 * S.glow * Math.sin(S.time * 7));   // 紙少了就縮小；回想時鼓起來
     // 翻滾：不規則的東西沒辦法順順地滾，一個面一個面地倒過去
     _ax.set(Math.cos(S.yaw), 0, -Math.sin(S.yaw));
@@ -294,9 +479,9 @@ const Recall = (function () {
     for (const p of pages) {
       if (!p.on) continue;
       if (p.m < 1) { p.m = Math.min(1, p.m + dt / 0.32); const e = 1 - Math.pow(1 - p.m, 3); for (let i = 0; i < p.cur.length; i++) p.cur[i] = p.from[i] + (p.to[i] - p.from[i]) * e; }
-      else if (p.k === 0 && (p.next -= dt * hurry) <= 0) { p.next = rand(2, 7); crumple(p); RecallVoice.fold(S.glow); }
+      else if (p.k === 0 && S.phase !== 'still' && (p.next -= dt * hurry) <= 0) { p.next = rand(2, 7); crumple(p); RecallVoice.fold(S.glow); }
     }
-    if (!Batch.seen(core.set(pos.x, 1, pos.z), 7)) return;   // 鏡頭外：照常生活，但身體不用重算
+    if (!Batch.seen(core.set(pos.x, S.y + 1, pos.z), 7) && S.phase !== 'gone') return;   // 鏡頭外：照常生活，但身體不用重算
     // 貼著地：找身體現在最低的地方
     let low = 0;
     for (const p of pages) if (p.on && p.k === 0) for (let i = p.i % 4; i < NV; i += 4) { _p.set(p.cur[i * 3], p.cur[i * 3 + 1], p.cur[i * 3 + 2]).applyQuaternion(_q); if (_p.y < low) low = _p.y; }
@@ -307,12 +492,12 @@ const Recall = (function () {
     for (const p of pages) {
       p.mesh.visible = p.on; if (!p.on) continue;
       const k = p.k, e = smooth(k), air = Math.sin(Math.PI * k), G = p.mesh.geometry.attributes;
-      if (k > 0 || p.m < 1 || p.dirty) {                    // 紙有在動才重算；只是翻滾、鼓起來的話，整張轉一轉、放大就好
+      if (k !== p.drawn || p.m < 1 || p.dirty) {                    // 紙有在動才重算；只是翻滾、鼓起來的話，整張轉一轉、放大就好
       if (k > 0) for (let i = 0; i < mid.length; i++) mid[i] = p.cur[i] * size * (1 - e) + p.flat[i] * e;   // 飄出去時一邊攤開
       else for (let i = 0; i < mid.length; i++) mid[i] = p.cur[i];
       thicken(G.position.array, k > 0 ? CFG.THICK : CFG.THICK / size);
       G.position.needsUpdate = true;
-      p.dirty = k > 0 || p.m < 1;                           // 停下來之後再算最後一次
+      p.drawn = k; p.dirty = p.m < 1;                           // 停下來之後再算最後一次
       }
       p.mesh.position.lerpVectors(core, p.p1, e); p.mesh.position.y += air * (p.fly === 'send' ? 1.1 : 0.5);
       p.mesh.position.x += Math.sin(S.time * 3 + p.spin) * 0.18 * air;
@@ -320,13 +505,14 @@ const Recall = (function () {
       p.mesh.scale.setScalar(p.fly === 'send' ? 1 - 0.7 * smooth((k - 0.75) / 0.25) : k > 0 ? 1 : size);
       p.mesh.castShadow = k < 0.6;                         // 平躺時不投影子，不然會和地面疊出條紋
       const m = p.mesh.material;
-      m.opacity = p.fly === 'send' ? 1 : S.phase === 'scatter' ? (p.ghost ? k : 1) * fade : fade; m.transparent = m.opacity < 1;   // 實心：平常完全不透明，只有散落和聚回來時才淡入淡出
+      m.opacity = p.ghost ? k : S.phase === 'born' ? smooth(S.t / 1.5) : 1; m.transparent = m.opacity < 1;   // 實心：平常完全不透明，只有散落時多出來的那幾張會淡入
       tint(m, p.age, S.glow);
     }
     // 紙芯：散開時跟著鬆掉，聚起來時再塞滿；回想時從裡面亮起來
-    const full = S.phase === 'scatter' ? 1 - smooth(S.t / 1.8) : S.phase === 'gather' ? smooth((S.t - 1.5) / 2.5) : 1;
+    const full = S.phase === 'scatter' ? 1 - smooth(S.t / 1.8) : ['wait', 'fail', 'gone'].includes(S.phase) ? 0 : S.phase === 'born' ? smooth((S.t - 2) / 2.5) : S.phase === 'gather' ? smooth((S.t - 0.8) / 2.2) : 1;
     heart.visible = full > 0.02; heart.position.copy(core); heart.quaternion.copy(_q); heart.scale.setScalar(Math.max(0.01, size * full));
-    tint(heart.material, S.count, S.glow * 1.5);
+    tint(heart.material, S.count + stain(), S.glow * 1.5);
+    if (S.phase === 'gone' && !S.left) { S.left = true; leave(); group.visible = false; }
   }
 
   function init() {
@@ -344,8 +530,9 @@ const Recall = (function () {
   function update(dt) {
     if (!group || dt <= 0) return;
     dt = Math.min(dt, 0.1); S.time += dt;
-    step(dt); giveWay(dt); draw(dt);
+    step(dt); giveWay(dt); if (group.visible) draw(dt);
+    for (const m of remains) tint(m.material, 0, 0);       // 留在地上的紙：日夜的明暗一樣跟著變
     if (currentSpecies === 'recall' && (hudT -= dt) <= 0) { hudT = 0.3; hud(); }
   }
-  return { init, update, hud, command, pos, CFG, state: S, get group() { return group; }, get hit() { return hit; }, get pages() { return pages; } };
+  return { journey, remains, init, update, hud, command, tickLove, embraced, reach, pos, CFG, state: S, get group() { return group; }, get hit() { return hit; }, get pages() { return pages; } };
 })();

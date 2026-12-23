@@ -99,6 +99,44 @@ const View = (function () {
       fly = 1; busy = 1;
   }
 
+  // 正在跟著牠的話，鏡頭繞到牠背後，讓後面的 (x, z) 也在畫面裡（懷念到虛無身邊時用；沒在跟就不動鏡頭）
+  function frame(who, x, z, far, up) {
+    if (extra !== who || !inWorld()) return;
+    who.group.getWorldPosition(at); at.y += 1.2;
+    off.set(at.x - x, 0, at.z - z).applyAxisAngle(camera.up, 0.5).setLength(far).setY(up);
+    from.copy(camera.position); fromT.copy(controls.target); fly = 1; busy = 1;
+  }
+
+  // FIXED-054: 跟著懷念時房子擋在中間，畫面只剩一面牆 → 擋住超過半秒，就繞到最近的、看得到牠的角度
+  //   用登記過的障礙物（方塊）來算，很省；使用者正在拖曳視角時不插手
+  function blocked(c) {                                    // 從牠到鏡頭的線有沒有穿過房子
+    const dx = c.x - at.x, dy = c.y - at.y, dz = c.z - at.z;
+    for (const o of loveObstacles) {
+      if (o.top === -1 || o.tree || (o.hw < 0.8 && o.hd < 0.8)) continue;                // 地下室、樹、燈柱不算
+      let t0 = 0.08, t1 = 1;
+      for (const [s, d, m, h] of [[at.x, dx, o.x, o.hw + 0.3], [at.z, dz, o.z, o.hd + 0.3]]) {
+        if (Math.abs(d) < 1e-6) { if (Math.abs(s - m) > h) t1 = -1; continue; }
+        const a = (m - h - s) / d, b = (m + h - s) / d; t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b));
+      }
+      if (t0 < t1 && Math.min(at.y + dy * t0, at.y + dy * t1) < loveTopOf(o) + 0.4) return true;
+    }
+    return false;
+  }
+  let look = 0, hidden = 0, dragging = false;
+  function clearView(dt) {
+    if ((look -= dt) > 0) return; look = 0.25;
+    if (dragging || fly > 0 || !blocked(camera.position)) { hidden = 0; return; }
+    if ((hidden += 0.25) < 0.5) return;
+    hidden = 0;
+    const x = camera.position.x - at.x, y = camera.position.y - at.y, z = camera.position.z - at.z, R = clamp(Math.hypot(x, y, z), 5, 30), a0 = Math.atan2(x, z), e0 = clamp(Math.asin(clamp(y / Math.hypot(x, y, z), -1, 1)), 0.2, 1.1);
+    for (const [k, e] of [[1, e0], [0.7, e0], [1, 0.95], [0.6, 0.95]]) for (let i = 0; i <= 12; i++) {
+      const a = a0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI / 6, r = R * k;
+      off.set(Math.sin(a) * Math.cos(e) * r, Math.sin(e) * r, Math.cos(a) * Math.cos(e) * r);
+      if (blocked(dir.copy(at).add(off))) continue;
+      from.copy(camera.position); fromT.copy(controls.target); fly = 1; busy = 1; return;
+    }
+  }
+
   function pan(dt) {
     const k = loveKeys;
     const dx = (k.arrowright || k.d ? 1 : 0) - (k.arrowleft || k.a ? 1 : 0);
@@ -136,6 +174,7 @@ const View = (function () {
         camera.position.x += at.x - px; camera.position.y += at.y - py; camera.position.z += at.z - pz;
         controls.target.copy(at);
       }
+      if (sel === extra) clearView(dt);
     }
     // 不會跑出地圖，也不會鑽到地底下
     //   過了東邊的河就只剩山路那一帶可以走（一路到虛無的空地），注視點跟著山坡升高
@@ -165,7 +204,9 @@ const View = (function () {
     voidHit = new THREE.Mesh(new THREE.SphereGeometry(4.5, 12, 8), new THREE.MeshBasicMaterial({ visible: false }));
     scene.getObjectByName('voidHome').add(voidHit);
     let down = null;
+    ['pointerup', 'pointercancel', 'blur'].forEach((n) => window.addEventListener(n, () => { dragging = false; }));
     dom.addEventListener('pointerdown', (e) => {
+      dragging = true;
       down = { x: e.clientX, y: e.clientY, pan: e.button === 2 || (e.button === 0 && (e.ctrlKey || e.metaKey || e.shiftKey)) };
     });
     dom.addEventListener('pointermove', (e) => {          // 真的開始拖著平移了：放開正在跟的那隻
@@ -194,7 +235,7 @@ const View = (function () {
   }
 
   return {
-    init, update, onSpecies, pick, toVoid, release, stop, angle, following, RANGE,
+    init, update, onSpecies, pick, toVoid, release, stop, angle, frame, blocked, following, RANGE,
     get shame() { return shameSel; },
     get grace() { return grace; }, set grace(v) { grace = v; },
   };

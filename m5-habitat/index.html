@@ -27,10 +27,10 @@
     <nav class="rail" id="rail" aria-label="實驗室工具列">
       <div class="titlebar"><span>人類消失後500年</span></div>
       <button id="tab-love" class="rail-btn tab-btn active" data-tip="愛" data-sub="Love・住宅區" aria-label="愛"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2h8v2H8zM6 4h2v4H6zm10 0h2v4h-2zM8 8h8v2H8zm3 4h2v10h-2zM5 12h4v2H5zm10 0h4v2h-4zM1 10h4v2H1zm18 0h4v2h-4zM3 14h2v2H3zm16 0h2v2h-2zM5 16h4v2H5zm10 0h4v2h-4z"/></svg><span class="name">愛</span></button>
+      <button id="tab-recall" class="rail-btn tab-btn" data-tip="懷念" data-sub="Nostalgia・住宅區" aria-label="懷念"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2h6v2H8zM14 4h4v2h-4zM6 4h2v2H6zM4 6h2v4H4zM18 6h2v4h-2zM2 10h2v6H2zM20 10h2v4h-2zM18 14h2v4h-2zM4 16h2v2H4zM6 18h4v2H6zM10 20h6v2h-6zM16 18h2v2h-2zM8 6h2v2H8zM10 8h2v4h-2zM12 12h4v2h-4zM8 12h2v2H8zM6 14h2v2H6zM12 14h2v4h-2zM14 8h2v2h-2z"/></svg><span class="name">懷念</span></button>
       <button id="tab-shame" class="rail-btn tab-btn" data-tip="羞恥" data-sub="Shame・競技場" aria-label="羞恥"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2h8v2H8zM5 4h3v2H5zm11 0h3v2h-3zM3 6h2v4H3zm16 0h2v5h-2zM2 10h2v5H2zm18 1h2v5h-2zM3 15h2v3H3zm2 3h3v2H5zm3 2h9v2H8zm9-2h3v2h-3zM7 7h7v2H7zm7 2h3v2h-3zm-6 2h6v2H8zm-2 2h2v3H6zm8 0h3v2h-3zm-5 3h6v2H9zm1-12h2v3h-2zm-3 5h2v2H7z"/></svg><span class="name">羞恥</span></button>
       <button id="tab-sins" class="rail-btn tab-btn" data-tip="七大罪" data-sub="Seven Sins・工業區" aria-label="七大罪"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4v4h-4zM3 6h4v4H3zm14 0h4v4h-4zm-7 4h4v4h-4zM3 14h4v4H3zm14 0h4v4h-4zm-7 4h4v4h-4z"/></svg><span class="name">七大罪</span></button>
       <button id="tab-void" class="rail-btn tab-btn" data-tip="虛無" data-sub="Void・深山空地" aria-label="虛無"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 2h20v2H2zm0 18h20v2H2zM2 4h2v16H2zm18 0h2v16h-2zM8 8h8v2H8zm0 6h8v2H8zm0-4h2v4H8zm6 0h2v4h-2zM5 5h2v2H5zm12 0h2v2h-2zM5 17h2v2H5zm12 0h2v2h-2z"/></svg><span class="name">虛無</span></button>
-      <button id="tab-recall" class="rail-btn tab-btn" data-tip="懷念" data-sub="Nostalgia・住宅區" aria-label="懷念"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2h6v2H8zM14 4h4v2h-4zM6 4h2v2H6zM4 6h2v4H4zM18 6h2v4h-2zM2 10h2v6H2zM20 10h2v4h-2zM18 14h2v4h-2zM4 16h2v2H4zM6 18h4v2H6zM10 20h6v2h-6zM16 18h2v2h-2zM8 6h2v2H8zM10 8h2v4h-2zM12 12h4v2h-4zM8 12h2v2H8zM6 14h2v2H6zM12 14h2v4h-2zM14 8h2v2h-2z"/></svg><span class="name">懷念</span></button>
       <i class="rail-line"></i>
       <button id="open-file" class="rail-btn sheet-btn" data-tip="標本檔案" data-sub="物種資料與即時狀態" aria-label="標本檔案" data-page="file" aria-expanded="false"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 1h6v2h4v2h2v18H3V5h2V3h4zm0 4H5v16h14V5h-4v2H9zM7 10h10v2H7zm0 4h10v2H7zm0 4h6v2H7z"/></svg><span class="name">標本檔案</span></button>
       <button id="open-log" class="rail-btn sheet-btn" data-tip="觀察日誌" data-sub="生物之間發生了什麼" aria-label="觀察日誌" data-page="log" aria-expanded="false"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2h16v20H4zm4 2v16h10V4zm2 3h6v2h-6zm0 4h6v2h-6zm0 4h4v2h-4zM2 5h4v2H2zm0 6h4v2H2zm0 6h4v2H2z"/></svg><span class="name">觀察日誌</span></button>
@@ -136,7 +136,7 @@
         </div>
         <div class="stat-row">
           <span class="label">覓食方式</span>
-          <span class="val">不進食，只消耗：想一次用掉一張紙</span>
+          <span class="val">不進食：想一次用掉一張紙，靠愛的擁抱恢復</span>
         </div>
         <div class="stat-row">
           <span class="label">留下之物</span>
@@ -144,7 +144,7 @@
         </div>
         <div class="stat-row">
           <span class="label">生命循環</span>
-          <span class="val">紙用完就散落一地，再重新揉成一團</span>
+          <span class="val">紙用完就散落，愛能抱回來，但總有一次抱不回</span>
         </div>
         <div class="stat-row">
           <span class="label">即時狀態</span>
@@ -153,6 +153,10 @@
         <div class="stat-row">
           <span class="label">剩下的紙</span>
           <span class="val" id="recall-paper-text">12／12 張</span>
+        </div>
+        <div class="stat-row">
+          <span class="label">被愛救回</span>
+          <span class="val" id="recall-saved-text">還沒有</span>
         </div>
         <div class="pixel-bar" aria-hidden="true">
           <div class="pixel-bar-fill" id="recall-paper-bar"></div>
@@ -299,11 +303,18 @@
             <small>全身的紙一起換一種皺法</small>
           </span>
         </button>
+        <button id="btn-recall-journey" class="action-btn">
+          <span class="icon"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4h2v2h-2zM8 6h2v2H8zM12 6h2v2h-2zM6 8h2v2H6zM14 8h2v2h-2zM4 10h2v2H4zM16 10h2v2h-2zM2 12h2v2H2zM18 12h2v2h-2zM20 14h2v2h-2zM2 18h4v2H2zM8 18h4v2H8zM14 18h4v2h-4z"/></svg></span>
+          <span class="btn-body">
+            <span class="btn-text">走去深山</span>
+            <small>離開住宅區，去虛無身邊靜一靜，再走回來</small>
+          </span>
+        </button>
         <button id="btn-recall-scatter" class="action-btn">
           <span class="icon"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v2H3zM3 5h2v5H3zm5 0h2v5H8zM3 10h7v2H3zm11-4h7v2h-7zm0 2h2v5h-2zm5 0h2v5h-2zm-5 5h7v2h-7zM7 15h7v2H7zm0 2h2v3H7zm5 0h2v3h-2zm-5 3h7v2H7z"/></svg></span>
           <span class="btn-body">
             <span class="btn-text">散落一地</span>
-            <small>紙全部鬆開，之後在別處重新聚起來</small>
+            <small>紙全部鬆開，留在原地，等愛飛過來擁抱。不一定每次都救得回</small>
           </span>
         </button>
       </div>

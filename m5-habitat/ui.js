@@ -183,8 +183,8 @@ const LabUI = (function () {
   new MutationObserver(popHint).observe(hint, { childList: true, characterData: true, subtree: true });
 
   // ---------- 5. 聲音開關 ----------
-  const VOICE = { love: LoveVoice, shame: ShameVoice, sins: SinsVoice, void: VoidVoice, recall: RecallVoice };
-  const SOUND_NOTE = { love: '門鈴', shame: '收音機雜訊', sins: '七種工廠聲', void: '哼鳴、嚎叫', recall: '揉紙' };
+  const VOICE = { love: LoveVoice, recall: RecallVoice, shame: ShameVoice, sins: SinsVoice, void: VoidVoice };
+  const SOUND_NOTE = { love: '門鈴', recall: '揉紙', shame: '收音機雜訊', sins: '七種工廠聲', void: '哼鳴、嚎叫' };
   const soundBtn = $('btn-sound'), menu = $('sound-menu');
   const spk = (on) => `<svg class="px-icon spk" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9h4v6H2zm4-2h2v10H6zm2-2h2v14H8zm2-2h2v18h-2z${on ? 'M15 9h2v6h-2zM19 6h2v12h-2z' : 'M14 8h2v2h-2zM20 8h2v2h-2zM16 10h4v4h-4zM14 14h2v2h-2zM20 14h2v2h-2z'}"/></svg>`;
   const off = new Set((store.get('lab-mute') || '').split(',').filter((k) => k in SOUND_NOTE));

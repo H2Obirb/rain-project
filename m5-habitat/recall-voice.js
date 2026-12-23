@@ -45,7 +45,7 @@ const RecallVoice = (function () {
   }
   function play(kind, volume) {
     if (!enabled || muted || document.hidden || busy >= MAX) return;
-    const p = Recall.pos, dx = p.x - camera.position.x, dz = p.z - camera.position.z, d = Math.hypot(dx, camera.position.y - 1, dz) || 1, near = Math.pow(Math.max(0, 1 - Math.max(0, d - 5) / HEAR), 2);
+    const p = Recall.pos, dx = p.x - camera.position.x, dz = p.z - camera.position.z, d = Math.hypot(dx, camera.position.y - 1 - Recall.state.y, dz) || 1, near = Math.pow(Math.max(0, 1 - Math.max(0, d - 5) / HEAR), 2);
     if (near < 0.01) return;
     try {
       const c = audio(), s = c.createBufferSource(), g = c.createGain(), pan = c.createStereoPanner(), right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), list = bank[kind];
