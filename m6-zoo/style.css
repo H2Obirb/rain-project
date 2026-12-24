@@ -1,0 +1,235 @@
+/* ============================================================
+   M5 介面：生物實驗室紀錄 × 早期 Windows 視窗（2026-12-18）
+   ------------------------------------------------------------
+   使用者：先要「生物實驗室紀錄主題、不佔畫面、可以收起展開」，再要「像早期 Windows 視窗的像素造型」
+     .rail  左邊的工具視窗（換物種、開紀錄、視角）
+     .sheet 紀錄視窗：標本檔案／觀察日誌／互動關係／操作說明，各自一個、可以同時開，標題列可以拖
+     .tag   底部工作列：名字、狀態、實驗按鈕、棲地時間
+   造型重點是「凸起／凹下」的四層硬邊：--up 凸（按鈕、視窗）、--down 凹（欄位、按下去）。
+   參考：jdan/98.css（MIT）的邊框做法，自己重寫，沒有引入整包。
+   字型：SolidZORO/zpix-pixel-font（教育專案免費），用 12px 的整數倍最清楚。
+   圖示：halfmage/pixelarticons（MIT）；物種圖示自己照生物的樣子畫。
+   ============================================================ */
+@font-face {
+  font-family: "Zpix";
+  src: url("fonts/zpix.woff2") format("woff2");
+  font-display: swap;
+}
+
+:root {
+  --font: "Zpix", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+  --gap: 12px;          /* 視窗離畫面邊緣 */
+  --rail: 126px;        /* 工具視窗寬度 */
+  --bar: 40px;          /* 工作列高度 */
+  --face: #c3c3c3;      /* 視窗灰 */
+  --ink: #000;
+  --ink-2: #404040;
+  --up: inset -1px -1px #0a0a0a, inset 1px 1px #fff, inset -2px -2px #808080, inset 2px 2px #dfdfdf;
+  --down: inset -1px -1px #fff, inset 1px 1px #808080, inset -2px -2px #dfdfdf, inset 2px 2px #0a0a0a;
+  --dent: inset -1px -1px #fff, inset 1px 1px #808080;      /* 淺淺的凹槽：狀態欄位 */
+}
+/* 灰色視窗全部一樣，只有標題列和強調色跟著物種換。JS 只切 class（body.scene-*、元件的 *-theme） */
+body, body.scene-love, .love-theme { --t1: #8a4300; --accent: #8a4300; }
+body.scene-shame, .shame-theme     { --t1: #86103f; --accent: #9c1248; }
+body.scene-void, .void-theme       { --t1: #000080; --accent: #000080; }
+body.scene-sins, .sins-theme       { --t1: #1d4a2b; --accent: #1d4a2b; }
+body.scene-recall, .recall-theme   { --t1: #5c4636; --accent: #8a3f22; }
+
+* { margin: 0; padding: 0; box-sizing: border-box; border-radius: 0; font-family: var(--font); line-height: 1.5; user-select: none; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #060308; color: var(--ink); font-size: 12px; -webkit-font-smoothing: none; }
+button { background: var(--face); border: 0; color: inherit; cursor: pointer; font-size: inherit; }
+[hidden] { display: none !important; }
+#canvas-container { position: absolute; inset: 0; z-index: 1; }
+.px-icon { width: 24px; height: 24px; flex-shrink: 0; fill: currentColor; shape-rendering: crispEdges; display: block; }
+
+/* 介面整層不擋滑鼠，只有視窗本身可以點 */
+#ui-overlay { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
+.rail, .sheet, .tag, .sound-menu { position: absolute; pointer-events: auto; background: var(--face); color: var(--ink); box-shadow: var(--up); }
+
+/* 標題列 */
+.titlebar { display: flex; align-items: center; justify-content: space-between; height: 22px; padding: 0 3px 0 6px; color: #fff; background: var(--t1); }
+
+/* ---------- 按鈕：平常凸起、按下去凹進去 ---------- */
+.rail-btn, .action-btn, .sin-nav-btn, .sheet-close, .tray-btn, .sound-row, #btn-show-ui { display: grid; align-items: center; position: relative; box-shadow: var(--up); }
+.rail-btn:active, .action-btn:active, .sin-nav-btn:active, .sheet-close:active, .tray-btn:active, .sound-row:active, .action-btn.feeding { box-shadow: var(--down); }
+/* 選中＝保持按下，底色是老視窗的棋盤網點 */
+.tab-btn.active, .sin-nav-btn.active, .sheet-btn[aria-expanded="true"], .tray-btn[aria-expanded="true"], .action-btn.feeding {
+  box-shadow: var(--down);
+  background: repeating-conic-gradient(#fff 0 25%, var(--face) 0 50%) 0 0 / 2px 2px;
+}
+button:focus-visible { outline: 1px dotted #000; outline-offset: -5px; }
+
+/* ---------- 左邊工具視窗 ---------- */
+.rail { left: var(--gap); top: var(--gap); width: var(--rail); padding: 3px; display: flex; flex-direction: column; gap: 1px; }
+.rail .titlebar { margin-bottom: 2px; }
+.rail-btn { width: 100%; height: 36px; grid-template-columns: 24px 1fr; gap: 9px; padding: 0 8px; text-align: left; }
+.rail-line { height: 2px; margin: 4px 2px; border-top: 1px solid #808080; border-bottom: 1px solid #fff; }
+/* 物種圖示上色，像老視窗的彩色圖示 */
+#tab-love .px-icon, .sound-row[data-k="love"] .who { color: #b36200; }
+#tab-shame .px-icon, .sound-row[data-k="shame"] .who { color: #c2185b; }
+#tab-sins .px-icon, .sound-row[data-k="sins"] .who { color: #8b1a10; }
+#tab-recall .px-icon, .sound-row[data-k="recall"] .who { color: #a5502e; }
+#tab-void .px-icon, .sound-row[data-k="void"] .who { color: #2f2aa8; }
+/* 日誌有新紀錄時的小紅點 */
+#open-log.unread::after { content: ""; position: absolute; top: 6px; right: 6px; width: 6px; height: 6px; background: #e00000; }
+
+/* ---------- 紀錄視窗 ---------- */
+.sheet { left: calc(var(--gap) + var(--rail) + 8px); top: var(--gap); width: 324px; max-height: calc(100vh - var(--gap) - var(--bar) - 48px); padding: 3px; display: flex; flex-direction: column; }
+#windows { isolation: isolate; }                 /* 視窗彼此疊來疊去，但不會蓋過工作列和聲音選單 */
+#windows > .page { display: none; }
+.sheet:not(.front) .titlebar { background: #808080; }   /* 不在最前面的視窗標題列變灰，像老視窗 */
+.sheet .titlebar { flex-shrink: 0; cursor: move; touch-action: none; }
+.sheet-close { width: 18px; height: 16px; place-items: center; color: #000; }
+.sheet-close .px-icon { width: 12px; height: 12px; }
+/* 內容＝凹進去的白紙，淡藍方格是實驗紀錄本 */
+.page {
+  min-height: 0; margin-top: 3px; padding: 12px 14px 14px; overflow-y: auto;
+  border: 2px solid; border-color: #808080 #fff #fff #808080; outline: 1px solid #0a0a0a; outline-offset: -2px;
+  background: linear-gradient(#e3edf5 1px, transparent 1px) 0 0 / 20px 20px, linear-gradient(90deg, #e3edf5 1px, transparent 1px) 0 0 / 20px 20px, #fff;
+}
+/* 老視窗捲軸 */
+.page::-webkit-scrollbar { width: 16px; }
+.page::-webkit-scrollbar-track { background: repeating-conic-gradient(#fff 0 25%, var(--face) 0 50%) 0 0 / 2px 2px; }
+.page::-webkit-scrollbar-thumb { background: var(--face); box-shadow: var(--up); }
+
+.hud-header { padding-bottom: 12px; border-bottom: 2px solid #000; }
+/* 標題區：中文名｜陣營 → 英文名 → 副標。所有物種同一套（origin.js） */
+.name-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hud-header h1 { font-size: 24px; font-weight: 400; line-height: 32px; white-space: nowrap; }
+.badge { flex-shrink: 0; padding: 1px 7px; border: 1px solid var(--accent); color: var(--accent); background: #fff; }
+.species-en { font-size: 24px; line-height: 28px; color: var(--accent); }
+.subtitle { color: var(--ink-2); margin-top: 4px; }
+.subtitle span { display: block; }
+.stat-row .val { text-wrap: pretty; }   /* 行尾不要只掉一個字 */
+
+/* 表格列：左欄位名、右內容 */
+.info-card { flex-direction: column; }
+.stat-row { display: grid; grid-template-columns: 60px 1fr; gap: 10px; padding: 7px 0; border-bottom: 1px dotted #808080; }
+.stat-row .label { color: var(--ink-2); }
+.status-active { color: var(--accent); }
+.status-active.burnout { color: #a00000; }
+/* 能量條：一格一格的進度條 */
+.pixel-bar { height: 16px; padding: 3px; background: #fff; box-shadow: var(--dent); }
+.info-card .pixel-bar { margin-top: 10px; }
+.pixel-bar-fill { --c: #1f7a3d; height: 100%; width: 100%; background: repeating-linear-gradient(90deg, var(--c) 0 8px, transparent 8px 10px); }
+.pixel-bar-fill.mid { --c: #b37a00; }
+.pixel-bar-fill.low { --c: #c00000; }
+
+/* 七大罪：八顆排成兩列，短介紹在提示裡，資料在下面 */
+.sins-nav-bar { display: grid; grid-template-columns: repeat(4, 1fr); margin: 12px 0 4px; }
+.sin-nav-btn { height: 32px; grid-template-columns: 18px auto; gap: 4px; justify-content: center; }
+.sin-nav-btn .px-icon { width: 18px; height: 18px; }
+
+/* 觀察日誌 */
+.log-list { list-style: none; }
+.log-list li { display: grid; grid-template-columns: 36px 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px dotted #808080; }
+.log-list time { color: var(--ink-2); }
+.log-list li:first-child { color: var(--accent); }
+.log-empty { color: var(--ink-2); }
+.log-list:not(:empty) + .log-empty { display: none; }
+
+/* 互動關係：關係圖＋規則表 */
+.meet-hint { text-align: center; color: var(--ink-2); margin-bottom: 8px; }
+.k-warm { --k: #b36200; } .k-hurt { --k: #c00000; } .k-take { --k: #1f7a3d; } .k-fear { --k: #7b2fa0; } .k-calm { --k: #2b5fa8; }
+.c-recall { color: #a5502e; } .c-love { color: #b36200; } .c-shame { color: #c2185b; } .c-void { color: #2f2aa8; }
+.c-pride { color: #5b2a9c; } .c-greed { color: #8a6a00; } .c-wrath { color: #b01010; } .c-envy { color: #2e7d1e; } .c-lust { color: #b8207a; } .c-gluttony { color: #8a3d12; } .c-sloth { color: #3a3a44; }
+.page[data-page="meet"] { padding: 12px 8px 14px; }
+.meet-map { position: relative; width: 260px; height: 252px; margin: 0 auto; }
+.meet-map > svg { position: absolute; inset: 0; width: 100%; height: 100%; shape-rendering: crispEdges; pointer-events: none; }
+.meet-map path { fill: var(--k); }
+.meet-dot { fill: var(--k); stroke: #000; stroke-width: 2; }
+.meet-map .dim { opacity: 0.12; }
+.meet-node { position: absolute; width: 36px; height: 44px; padding: 2px 0 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; background: none; line-height: 1; }
+.meet-node span { color: #000; line-height: 16px; }
+.meet-node:hover { background: #ffffe1; }
+.meet-node[aria-pressed="true"] { box-shadow: var(--down); background: var(--face); }
+.meet-key { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 10px; margin-top: 10px; padding: 6px 0; border-top: 2px solid #000; border-bottom: 2px solid #000; }
+.meet-key li { display: flex; align-items: center; gap: 4px; }
+.meet-key i { width: 8px; height: 8px; background: var(--k); }
+.meet-list { list-style: none; }
+.meet-list li { padding: 9px 4px; border-bottom: 1px dotted #808080; }
+.meet-list .meet-energy { background: #ffffe1; border-bottom: 2px solid #000; }
+.meet-list b { display: block; margin-top: 5px; font-weight: 400; }
+.meet-list p { color: var(--ink-2); }
+.meet-pic { display: flex; align-items: center; gap: 2px; }
+.meet-pic .px-icon[class*="k-"] { color: var(--k); }
+.meet-arrow { width: 10px; height: 14px; fill: #000; shape-rendering: crispEdges; flex-shrink: 0; }
+#meet-empty { padding-top: 8px; }
+
+/* 操作說明 */
+.hint-now { padding: 7px 10px; margin-bottom: 10px; border: 1px solid #000; background: #ffffe1; }
+.hint-now .px-icon, .hint-pop .px-icon { display: none; }
+.hint-now b, .hint-pop b { font-weight: 400; color: var(--accent); }
+.keys { display: grid; grid-template-columns: 104px 1fr; }
+.keys dt, .keys dd { padding: 7px 0; border-bottom: 1px dotted #808080; }
+.keys dt { line-height: 1.8; }
+.kbd { display: inline-block; padding: 1px 7px; margin-right: 2px; color: #000; background: var(--face); box-shadow: var(--up); }
+
+/* ---------- 底部工作列 ---------- */
+.tag { left: 0; right: 0; bottom: 0; min-height: var(--bar); display: flex; align-items: stretch; gap: 4px; padding: 4px; box-shadow: inset 0 1px #dfdfdf, inset 0 2px #fff; }
+.action-btn:disabled { color: #808080; cursor: default; box-shadow: var(--up); }
+.tag-read { flex: 1; min-width: 0; display: flex; align-items: stretch; gap: 4px; }
+.tag-read > b, .tag-read > span, .tag-clock { display: flex; align-items: center; padding: 0 10px; box-shadow: var(--dent); white-space: nowrap; }
+#tag-name { font-weight: 400; color: #fff; background: var(--t1); }
+#tag-state { flex: 0 1 auto; min-width: 0; display: block; line-height: 32px; overflow: hidden; text-overflow: ellipsis; }
+#tag-bar { width: 128px; height: auto; flex-shrink: 0; padding: 8px 4px; }
+.tag-clock:has(#tag-time:empty) { display: none; }
+.actions-panel { display: flex; align-items: center; flex-shrink: 0; }
+.actions-panel h3 { font-size: 12px; font-weight: 400; color: var(--ink-2); padding: 0 8px; }
+/* 有按鈕可以按時，標題就不用佔位置 */
+.actions-panel:has(.btn-grid:not([style*="none"])) h3 { display: none; }
+.btn-grid { display: flex; gap: 2px; height: 100%; }
+.action-btn { height: 32px; grid-template-columns: 24px auto; gap: 7px; padding: 0 12px 0 8px; }
+.action-btn .icon { display: block; }
+.action-btn small { display: none; }             /* 說明改由提示顯示（ui.js 會讀這裡的字） */
+.btn-text { white-space: nowrap; }
+
+/* 右下角的喇叭，和從它展開的聲音開關 */
+.tray-btn { width: 34px; min-height: 32px; flex-shrink: 0; place-items: center; }
+.sound-menu { right: 4px; bottom: calc(var(--bar) + 4px); width: 216px; padding: 3px; display: flex; flex-direction: column; gap: 1px; z-index: 1; }
+.sound-menu .titlebar { margin-bottom: 2px; }
+.sound-row { width: 100%; height: 42px; grid-template-columns: 24px 1fr 24px 14px; gap: 8px; padding: 0 10px 0 8px; text-align: left; line-height: 1.3; }
+.sound-row b { font-weight: 400; }   /* 像素字加粗會糊掉 */
+.sound-row small { display: block; font-size: 12px; color: var(--ink-2); }
+.sound-row[aria-checked="false"] { box-shadow: var(--down); }
+.sound-row[aria-checked="false"] .spk { color: #a00000; }
+
+/* ---------- 提示：老視窗的淡黃小紙條 ---------- */
+#tip, .hint-pop { background: #ffffe1; color: #000; border: 1px solid #000; }
+#tip { position: fixed; z-index: 40; left: 0; top: 0; max-width: 220px; padding: 3px 7px; pointer-events: none; visibility: hidden; }
+#tip.on { visibility: visible; }
+#tip small { display: block; font-size: 12px; }
+/* 換物種或選到一隻時，短暫出現的操作提示 */
+.hint-pop { position: absolute; left: 50%; bottom: calc(var(--bar) + 10px); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); padding: 4px 10px; text-align: center; visibility: hidden; }
+.hint-pop.on { visibility: visible; }
+
+/* ---------- 生態事件：上方的小訊息框 ---------- */
+.eco-log { position: fixed; top: var(--gap); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; z-index: 9; max-width: calc(100vw - 160px); }
+.eco-log-line { padding: 6px 14px 6px 12px; color: #000; background: var(--face); box-shadow: var(--up); border-left: 6px solid var(--t1); }
+.eco-log-line.fade { visibility: hidden; }
+body.log-open .eco-log { display: none; }        /* 日誌打開時不用重複顯示 */
+
+/* ---------- 隱藏介面 ---------- */
+#btn-show-ui { position: absolute; left: var(--gap); top: var(--gap); z-index: 11; width: 34px; height: 34px; place-items: center; display: none; opacity: 0.6; }
+#btn-show-ui:hover { opacity: 1; }
+body.ui-hidden #btn-show-ui { display: grid; }
+body.ui-hidden #ui-overlay { visibility: hidden; }
+body.ui-hidden #ui-overlay * { visibility: hidden; }
+body.ui-hidden .eco-log { display: none; }
+
+/* ---------- 小螢幕 ---------- */
+@media (max-height: 560px) { :root { --gap: 6px; } .rail-btn { height: 32px; } .rail-line { margin: 2px; } }
+@media (max-width: 1080px) { .eco-log { left: auto; right: var(--gap); transform: none; align-items: flex-end; max-width: 50vw; } }
+@media (max-width: 720px) {
+  /* 手機寬度放不下名字：工具視窗收成只有圖示，工作列改成上下兩排 */
+  :root { --gap: 6px; --rail: 46px; --bar: 78px; }
+  .rail .titlebar, .rail-btn .name { display: none; }
+  .rail-btn { grid-template-columns: 24px; }
+  .sheet { width: calc(100vw - var(--rail) - 20px); }
+  .tag { flex-wrap: wrap; }
+  .tag-read { flex: 1 1 60%; min-height: 32px; }
+  #tag-bar { width: 72px; }
+  .actions-panel { order: 3; flex: 1 1 100%; min-height: 34px; }
+  .btn-grid { flex: 1; }
+  .action-btn { flex: 1; padding: 0 4px; gap: 4px; justify-content: center; }
+}
