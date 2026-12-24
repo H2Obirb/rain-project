@@ -77,6 +77,9 @@ button:focus-visible { outline: 1px dotted #000; outline-offset: -5px; }
 .sheet { left: calc(var(--gap) + var(--rail) + 8px); top: var(--gap); width: 324px; max-height: calc(100vh - var(--gap) - var(--bar) - 48px); padding: 3px; display: flex; flex-direction: column; }
 #windows { isolation: isolate; }                 /* 視窗彼此疊來疊去，但不會蓋過工作列和聲音選單 */
 #windows > .page { display: none; }
+@media (min-width: 721px) { .sheet[data-page="story"] { width: min(660px, calc(100vw - var(--rail) - 40px)); } }
+.page[data-page="story"] { padding: 4px; }
+#story-video { display: block; width: 100%; max-height: calc(100vh - 150px); aspect-ratio: 16 / 9; background: #000; }
 .sheet:not(.front) .titlebar { background: #808080; }   /* 不在最前面的視窗標題列變灰，像老視窗 */
 .sheet .titlebar { flex-shrink: 0; cursor: move; touch-action: none; }
 .sheet-close { width: 18px; height: 16px; place-items: center; color: #000; }

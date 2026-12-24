@@ -19,7 +19,8 @@ const LabUI = (function () {
   const STATE = { love: 'love-energy-text', shame: 'current-state-text', void: 'void-state-text', sins: 'sin-state-text', recall: 'recall-state-text' };
 
   // ---------- 1. 紀錄視窗：每一頁各自一個，可以同時開著 ----------
-  const TITLE = { file: '標本檔案', log: '觀察日誌', meet: '互動關係', help: '操作說明' };
+  const TITLE = { file: '標本檔案', log: '觀察日誌', meet: '互動關係', story: '背景故事', help: '操作說明' };
+  const film = $('story-video');                    // 背景故事短片
   const wins = {};                                  // 每一頁的視窗
   const narrow = () => innerWidth <= 720;           // 手機寬度放不下兩個：一次只開一個，位置固定
   let top = 0;
@@ -53,6 +54,7 @@ const LabUI = (function () {
     document.querySelectorAll('.sheet-btn').forEach((b) => b.setAttribute('aria-expanded', String(isOpen(b.dataset.page))));
     document.body.classList.toggle('log-open', isOpen('log'));
     if (isOpen('log')) logBtn.classList.remove('unread');
+    if (!isOpen('story')) film.pause();             // 關掉視窗，影片就停
     store.set('lab-page', opened().join(','));
   }
   function open(k) {
@@ -70,7 +72,7 @@ const LabUI = (function () {
   // 把 index.html 裡的四頁各自裝進一個視窗
   document.querySelectorAll('#windows > .page').forEach((page) => {
     const k = page.dataset.page, w = document.createElement('section'), bar = $('sheet-bar').content.firstElementChild.cloneNode(true);
-    w.className = 'sheet'; w.hidden = true; w.setAttribute('aria-label', TITLE[k]);
+    w.className = 'sheet'; w.dataset.page = k; w.hidden = true; w.setAttribute('aria-label', TITLE[k]);
     bar.querySelector('span').textContent = TITLE[k];
     const x = bar.querySelector('button');
     x.dataset.tip = '關閉' + TITLE[k]; x.setAttribute('aria-label', x.dataset.tip);
@@ -108,7 +110,7 @@ const LabUI = (function () {
     sync();
   });
 
-  const hideUI = (on) => { document.body.classList.toggle('ui-hidden', on); hideTip(); };
+  const hideUI = (on) => { document.body.classList.toggle('ui-hidden', on); hideTip(); if (on) film.pause(); };
   $('btn-hide-ui').addEventListener('click', () => hideUI(true));
   $('btn-show-ui').addEventListener('click', () => hideUI(false));
 
@@ -206,7 +208,7 @@ const LabUI = (function () {
       row.querySelector('.sw').innerHTML = spk(on);
       row.querySelector('b').textContent = on ? '開' : '關';
     });
-    Object.keys(VOICE).forEach((k) => VOICE[k].setMuted(off.has(k)));
+    Object.keys(VOICE).forEach((k) => VOICE[k].setMuted(off.has(k) || !film.paused));   // 播短片時生物先安靜，不和影片的聲音打架
     soundBtn.innerHTML = spk(Object.keys(VOICE).some((k) => !off.has(k)));   // 有聲音的全關了，喇叭才打叉
   }
   function openSound(on) { menu.hidden = !on; soundBtn.setAttribute('aria-expanded', String(on)); }
@@ -214,6 +216,8 @@ const LabUI = (function () {
   // 點選單以外的地方就收起來
   document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !e.target.closest('#sound-menu, #btn-sound')) openSound(false); }, true);
   drawSound();
+  ['play', 'pause', 'ended'].forEach((n) => film.addEventListener(n, drawSound));
+  film.addEventListener('keydown', (e) => e.stopPropagation());   // 影片上按空白鍵＝播放／暫停，不要變成控制生物
 
   return { note, open, isOpen };
 })();

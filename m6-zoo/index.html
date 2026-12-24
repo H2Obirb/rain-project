@@ -35,6 +35,7 @@
       <button id="open-file" class="rail-btn sheet-btn" data-tip="標本檔案" data-sub="物種資料與即時狀態" aria-label="標本檔案" data-page="file" aria-expanded="false"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 1h6v2h4v2h2v18H3V5h2V3h4zm0 4H5v16h14V5h-4v2H9zM7 10h10v2H7zm0 4h10v2H7zm0 4h6v2H7z"/></svg><span class="name">標本檔案</span></button>
       <button id="open-log" class="rail-btn sheet-btn" data-tip="觀察日誌" data-sub="生物之間發生了什麼" aria-label="觀察日誌" data-page="log" aria-expanded="false"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2h16v20H4zm4 2v16h10V4zm2 3h6v2h-6zm0 4h6v2h-6zm0 4h4v2h-4zM2 5h4v2H2zm0 6h4v2H2zm0 6h4v2H2z"/></svg><span class="name">觀察日誌</span></button>
       <button id="open-meet" class="rail-btn sheet-btn" data-tip="互動關係" data-sub="誰對誰會怎麼樣" aria-label="互動關係" data-page="meet" aria-expanded="false"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 2h8v2H2zM2 8h8v2H2zM2 4h2v4H2zm6 0h2v4H8zm6 10h8v2h-8zm0 6h8v2h-8zm0-4h2v4h-2zm6 0h2v4h-2zM5 12h2v2H5zm0 4h2v2H5zm3 1h2v2H8zM12 5h2v2h-2zm4 0h2v2h-2zm1 4h2v2h-2z"/></svg><span class="name">互動關係</span></button>
+      <button id="open-story" class="rail-btn sheet-btn" data-tip="背景故事" data-sub="一分半的短片" aria-label="背景故事" data-page="story" aria-expanded="false"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4h20v2H2zM2 18h20v2H2zM2 6h2v12H2zM20 6h2v12h-2zM9 8h2v8H9zM11 9h2v6h-2zM13 10h2v4h-2zM15 11h2v2h-2z"/></svg><span class="name">背景故事</span></button>
       <button id="open-help" class="rail-btn sheet-btn" data-tip="操作說明" data-sub="滑鼠和鍵盤怎麼用" aria-label="操作說明" data-page="help" aria-expanded="false"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v2H7zM5 5h3v5H5zm12 0h3v6h-3zm-3 6h3v2h-3zm-3 2h3v4h-3zm0 6h3v3h-3z"/></svg><span class="name">操作說明</span></button>
       <i class="rail-line"></i>
       <button id="btn-reset-cam" class="rail-btn " data-tip="重置視角" data-sub="回到這個物種的預設畫面" aria-label="重置視角"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h6v2H5v4H3zm12 0h6v6h-2V5h-4zM3 15h2v4h4v2H3zm16 0h2v6h-6v-2h4zM11 8h2v3h3v2h-3v3h-2v-3H8v-2h3z"/></svg><span class="name">重置視角</span></button>
@@ -215,6 +216,11 @@
       </div>
 
       <!-- 第三頁：操作說明 -->
+      <!-- 背景故事：短片（按播放才開始下載，不拖慢開場） -->
+      <div class="page" data-page="story">
+        <video id="story-video" src="assets/video/story.mp4" poster="assets/video/story.jpg" preload="none" controls playsinline aria-label="背景故事短片"></video>
+      </div>
+
       <div class="page" data-page="help">
         <p class="hint-now" id="hover-hint-text"><svg class="px-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v2H9zM7 6h2v2H7zm8 0h2v2h-2zm4-2h2v2h-2zm2-2h2v2h-2zM0 10h3v2H0zm21 0h3v2h-3zM3 4h2v2H3zM1 2h2v2H1zm6 12h2v2H7zm8 0h2v2h-2zM5 8h2v6H5zm12 0h2v6h-2zm-8 8h6v2H9zm0 4h6v2H9zm0-2h2v2H9zm4 0h2v2h-2zM11 0h2v3h-2z"/></svg> 點擊指令測試行為</p>
         <p class="hint-now" id="interaction-prompt" style="display: none;"><b>把游標移到羞恥身上</b>，觀察牠自動解體的反應</p>
