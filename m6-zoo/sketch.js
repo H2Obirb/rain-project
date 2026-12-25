@@ -289,6 +289,7 @@ window.addEventListener('DOMContentLoaded', () => {
   // [TEMP-TEST] hash 直達切換（截圖驗證用，驗完移除）
   { const h = location.hash.replace('#',''); if (['love','shame','void','sins'].includes(h)) setSpecies(h); }
   if (!window.__noBatch) Batch.init();   // 【M5】不會動的零件打包在一起畫（batch.js）；要排在量路、打反光都做完之後
+  Look.init();   // 【M6】環境的光影和材質（look.js）；要排在打包之後，材質才是最後的樣子
   animate();
 });
 
@@ -609,7 +610,7 @@ function buildLoveEnvironment() {
   // 草地：指定色 #CBDB84
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(160, 160),
-    new THREE.MeshStandardMaterial({ color: 0xb5cb6f, roughness: 1 })
+    new THREE.MeshStandardMaterial({ color: 0xb5cb6f, roughness: 1, userData: { kind: 'ground' } })
   );
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
@@ -646,6 +647,7 @@ function buildLoveEnvironment() {
       g.stroke();
     }
   }, 256);
+  asphaltTex.image.surf = 'asphalt';
   const walkTex = mkTex((g, s) => {
     g.fillStyle = '#e8dfca'; g.fillRect(0, 0, s, s);
     for (let i = 0; i < 700; i++) {
@@ -661,6 +663,7 @@ function buildLoveEnvironment() {
     }
   }, 128);
 
+  walkTex.image.surf = 'concrete';
   const roads = [
     { w: 140, d: 9, x: 0, z: 0, y: 0.02 },
     ...LOVE_CROSS_STREETS.map(xs => ({ w: 8, d: 84, x: xs, z: 0, y: 0.024 })),
@@ -772,7 +775,7 @@ function buildLoveEnvironment() {
   LOVE_CROSS_STREETS.forEach(xs => [-1, 1].forEach(sx => [-1, 1].forEach(sz => addWalk(xs + sx * 5.9, sz * (6.6 + 35.3) / 2, 1.6, 35.3 - 6.6))));
 
   // 路緣石
-  const curbMat = new THREE.MeshStandardMaterial({ color: 0xc2bca8, roughness: 1 });
+  const curbMat = new THREE.MeshStandardMaterial({ color: 0xc2bca8, roughness: 1, userData: { kind: 'concrete' } });
   const addCurb = (cx, cz, len, horiz) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(horiz ? len : 0.2, 0.14, horiz ? 0.2 : len), curbMat);
     m.position.set(cx, 0.07, cz);
@@ -994,6 +997,7 @@ function houseSidingMat(color, wallH) {
     const t = new THREE.CanvasTexture(c);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(1, wallH / 0.8);
+    c.surf = 'siding';
     _houseCache.tex[tkey] = t;
   }
   const m = new THREE.MeshStandardMaterial({ color, roughness: 0.92, map: _houseCache.tex[tkey] });
@@ -1065,6 +1069,7 @@ function houseGarageDoorMat() {
   g.fillStyle = '#7a95a8';
   for (let col = 0; col < 4; col++) g.fillRect(8 + col * 31, 8, 21, 9); // 上排小窗
   const m = new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(c), roughness: 0.7 });
+  c.surf = 'siding';
   _houseCache.mat.garage = m;
   return m;
 }
@@ -1175,6 +1180,7 @@ function buildHouse(x, z, rotY, spec) {
   const roofMat = houseMat(wc(spec.roof, 0x4e5a3a, ruin * 0.35), 1);
   const wallCol = wc(wc(spec.siding, 0x8c8573, ruin * 0.6), 0x4f5a3f, ruin * 0.15);
   const wallMat = houseSidingMat(wallCol, H);
+  trim.userData.kind = 'siding'; concrete.userData.kind = 'concrete'; roofMat.userData.kind = 'roof';
   const mossMat = houseMat(0x5b7d3f, 1);
   const darkMat = houseMat(0x14110e, 1);
   const vineMat = houseMat(0x4d7338, 1);
@@ -1355,7 +1361,7 @@ function buildHouse(x, z, rotY, spec) {
   const cs = ws;
   const chFull = FH + H + d * 0.25 + 0.9;
   const chH = ruin > 0.55 ? chFull * rnd(0.7, 0.9) : chFull;   // 煙囪頂端崩斷
-  const brick = houseMat(wc(0x9c5440, 0x5a4a3c, ruin * 0.5), 1);
+  const brick = houseMat(wc(0x9c5440, 0x5a4a3c, ruin * 0.5), 1); brick.userData.kind = 'brick';
   const chim = box(0.8, chH, 1.0, brick, bx + cs * (w / 2 + 0.3), chH / 2, 0);
   if (ruin > 0.55) chim.rotation.z = rnd(-1, 1) * 0.07;
   else box(1.0, 0.12, 1.2, houseMat(0x6e6a64, 1), bx + cs * (w / 2 + 0.3), chH + 0.06, 0);
@@ -2363,6 +2369,7 @@ function buildShameEnvironment() {
   // ---------- 材質 ----------
   const travMats = [0xeae4d2, 0xd8d0b8, 0xc4baa0, 0xb0a78e, 0xa09a86].map(c => new THREE.MeshStandardMaterial({ map: travTex, color: c, roughness: 0.95 }));
   const pickTrav = () => travMats[Math.floor(Math.random() * travMats.length)];
+  travTex.image.surf = brickTex.image.surf = 'masonry'; sandTex.image.surf = 'sand';
   const brickMat = new THREE.MeshStandardMaterial({ map: brickTex, color: 0xe6d6c4, roughness: 1 });
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x2b241c, roughness: 1, side: THREE.DoubleSide });
   const mossMat = new THREE.MeshStandardMaterial({ color: 0x7a8447, roughness: 1 });
@@ -2416,7 +2423,7 @@ function buildShameEnvironment() {
   const dirtHole = new THREE.Path();
   dirtHole.moveTo(-PIT_X, -PIT_Z); dirtHole.lineTo(-PIT_X, PIT_Z); dirtHole.lineTo(PIT_X, PIT_Z); dirtHole.lineTo(PIT_X, -PIT_Z); dirtHole.lineTo(-PIT_X, -PIT_Z);
   dirtShape.holes.push(dirtHole);
-  const dirt = new THREE.Mesh(new THREE.ShapeGeometry(dirtShape), new THREE.MeshStandardMaterial({ color: 0x968868, roughness: 1 }));
+  const dirt = new THREE.Mesh(new THREE.ShapeGeometry(dirtShape), new THREE.MeshStandardMaterial({ color: 0x968868, roughness: 1, userData: { kind: 'sand' } }));
   dirt.rotation.x = -Math.PI / 2; dirt.position.y = -0.02; dirt.receiveShadow = true;
   G.add(dirt);
   const arena = new THREE.Mesh(new THREE.ShapeGeometry(arenaShape, 48), new THREE.MeshStandardMaterial({ map: sandTex, roughness: 1 }));
@@ -3092,6 +3099,7 @@ function buildSinsEnvironment() {
 
   // ---------- 材質 ----------
   const wallMats = [0x9c968e, 0x8f8982, 0x837e77].map(c => new THREE.MeshStandardMaterial({ map: brickTex, color: c, roughness: 1 }));
+  brickTex.image.surf = 'masonry'; plateTex.image.surf = 'metal';
   const plateMat = new THREE.MeshStandardMaterial({ map: plateTex, color: 0xffffff, roughness: 0.6, metalness: 0.5 });
   const plateRustMat = new THREE.MeshStandardMaterial({ map: plateTex, color: 0x8a6a56, roughness: 0.8, metalness: 0.35 });
   const stoneMat = new THREE.MeshStandardMaterial({ color: 0x4a4a44, roughness: 1 });
@@ -3151,7 +3159,7 @@ function buildSinsEnvironment() {
   };
 
   // ---------- 地面：濕鵝卵石路＋排水格柵＋人孔蓋＋裂痕＋綠色積水 ----------
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x3a392f, roughness: 0.62 }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x3a392f, roughness: 0.62, userData: { kind: 'asphalt' } }));
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true;
   G.add(ground);
   const crackMat = new THREE.MeshStandardMaterial({ color: 0x151815, roughness: 1 });
@@ -8879,9 +8887,10 @@ function mergeStaticMeshes(root, skip) {   // 【M5】skip：不能合併的物�
   const mat = new THREE.Matrix4(), v = new THREE.Vector3(), nm = new THREE.Matrix3();
   groups.forEach((list) => {
     if (list.length < 2) return;
+    list.forEach(Look.coat);   // 【M6】記下是木頭、磚還是葉子（look.js）
     const parts = list.map((o) => (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry));
     const total = parts.reduce((s, g) => s + g.attributes.position.count, 0);
-    const P = new Float32Array(total * 3), N = new Float32Array(total * 3), U = new Float32Array(total * 2);
+    const P = new Float32Array(total * 3), N = new Float32Array(total * 3), U = new Float32Array(total * 2), F = new Float32Array(total * 4);
     let k = 0;
     parts.forEach((g, i) => {
       mat.multiplyMatrices(inv, list[i].matrixWorld);
@@ -8891,12 +8900,14 @@ function mergeStaticMeshes(root, skip) {   // 【M5】skip：不能合併的物�
         v.fromBufferAttribute(pa, j).applyMatrix4(mat).toArray(P, k * 3);
         v.fromBufferAttribute(na, j).applyMatrix3(nm).normalize().toArray(N, k * 3);
         U[k * 2] = ua.getX(j); U[k * 2 + 1] = ua.getY(j);
+        for (let q = 0; q < 4; q++) F[k * 4 + q] = g.attributes.aSurf ? g.attributes.aSurf.array[j * 4 + q] : 1;
       }
     });
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(P, 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(N, 3));
     geo.setAttribute('uv', new THREE.BufferAttribute(U, 2));
+    geo.setAttribute('aSurf', new THREE.BufferAttribute(F, 4));
     const merged = new THREE.Mesh(geo, list[0].material);
     merged.castShadow = list[0].castShadow;
     merged.receiveShadow = list[0].receiveShadow;

@@ -8,3 +8,6 @@ DEBUG_STATUS.json
 # AI 工具設定
 .claude/
 .opencode/
+
+# 短片的 1080p 原檔與製作檔（原檔超過 GitHub 單檔 100 MB 上限）
+rain-project-短片/

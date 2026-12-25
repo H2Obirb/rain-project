@@ -32,9 +32,10 @@ const Batch = (function () {
   // ---------- 把一組零件併成一個模型（座標相對於 origin）----------
   const M = new THREE.Matrix4(), N3 = new THREE.Matrix3(), v = new THREE.Vector3();
   function bake(list, inv, origin, rgba) {
+    list.forEach(Look.coat);                                 // 【M6】材質種類（look.js）跟著零件走
     const parts = list.map((o) => (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry));
     const total = parts.reduce((s, g) => s + g.attributes.position.count, 0), cs = rgba ? 4 : 3;
-    const P = new Float32Array(total * 3), N = new Float32Array(total * 3), U = new Float32Array(total * 2), C = new Float32Array(total * cs);
+    const P = new Float32Array(total * 3), N = new Float32Array(total * 3), U = new Float32Array(total * 2), C = new Float32Array(total * cs), F = new Float32Array(total * 4).fill(1);
     const ranges = [];
     let k = 0;
     parts.forEach((g, i) => {
@@ -49,6 +50,7 @@ const Batch = (function () {
         if (ua) { U[k * 2] = ua.getX(q); U[k * 2 + 1] = ua.getY(q); }
         C[k * cs] = m.color.r * (ca ? ca.getX(q) : 1); C[k * cs + 1] = m.color.g * (ca ? ca.getY(q) : 1); C[k * cs + 2] = m.color.b * (ca ? ca.getZ(q) : 1);
         if (rgba) C[k * 4 + 3] = m.opacity;
+        if (g.attributes.aSurf) for (let e = 0; e < 4; e++) F[k * 4 + e] = g.attributes.aSurf.array[q * 4 + e];
       }
     });
     const geo = new THREE.BufferGeometry();
@@ -56,6 +58,7 @@ const Batch = (function () {
     geo.setAttribute('normal', new THREE.BufferAttribute(N, 3));
     geo.setAttribute('uv', new THREE.BufferAttribute(U, 2));
     geo.setAttribute('color', new THREE.BufferAttribute(C, cs));
+    geo.setAttribute('aSurf', new THREE.BufferAttribute(F, 4));
     return { geo, ranges };
   }
 

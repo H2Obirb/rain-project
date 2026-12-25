@@ -207,7 +207,7 @@ const World = (function () {
     }
     geo.setIndex(keep);
     // 比各區的地面低一點，只在各區以外的地方露出來；畫的時候再往後推，遠看也不會跟上面的地面搶
-    const m = new THREE.Mesh(geo, Nature.airy(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 })));
+    const m = new THREE.Mesh(geo, Nature.airy(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4, userData: { kind: 'ground' } })));
     m.name = 'land';   // 要跟山一起用自己的霧，不跟別的零件合併
     m.position.y = -0.08;
     m.receiveShadow = true;
@@ -534,6 +534,7 @@ const World = (function () {
     }
     World.lampLevel = 0.12 + 0.88 * Math.min(1, N + K * 0.5);   // 工業區的化技燈：夜晚全亮、白天幾乎熄掉
     World.night = N;
+    Look.update({ day: D, dusk: K, zone: zoneW, shame: shameW, deep: voidW, haze: cur.haze, sunDir });   // 【M6】look.js
     Nature.update(dt, cur.haze, skyMat && skyMat.uniforms);
   }
 
